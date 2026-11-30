@@ -58,13 +58,99 @@ object DiffParser {
 
     // `a/<p> b/<p>` is ambiguous when <p> has spaces; both halves are equal unless the file moved.
     private fun headerPath(rest: String): String? {
-        val half = (rest.length - 1) / 2
-        val old = rest.take(half)
-        val new = rest.drop(half + 1)
+        val (old, new) = halves(rest) ?: return null
         return if (old.startsWith("a/") && new.startsWith("b/") && old.drop(2) == new.drop(2)) new.drop(2) else null
     }
 
+    // git quotes each half on its own, and a half it left unquoted never holds a `"`.
+    private fun halves(rest: String): Pair<String, String>? {
+        val quote = rest.indexOf('"')
+        return when {
+            quote < 0 -> {
+                val half = (rest.length - 1) / 2
+                rest.take(half) to rest.drop(half + 1)
+            }
+
+            quote == 0 -> {
+                val (old, end) = QuotedPath.token(rest, 0) ?: ("" to rest.length)
+                if (rest.getOrNull(end) == ' ') old to QuotedPath.unquote(rest.substring(end + 1)) else null
+            }
+
+            else -> {
+                rest.take(quote - 1) to QuotedPath.unquote(rest.substring(quote))
+            }
+        }
+    }
+
     private const val DIFF_HEADER = "diff --git "
+}
+
+/**
+ * git's C-style quoting, which it still uses with `core.quotepath=off` for a path holding `"`,
+ * `\`, a tab or a control character. Escaped octal bytes make up UTF-8 together.
+ */
+private object QuotedPath {
+    private const val OCTAL = 8
+    private const val OCTAL_DIGITS = 3
+    private val ESCAPES =
+        mapOf(
+            'a' to '\u0007',
+            'b' to '\b',
+            't' to '\t',
+            'n' to '\n',
+            'v' to '\u000B',
+            'f' to '\u000C',
+            'r' to '\r',
+            '"' to '"',
+            '\\' to '\\',
+        )
+
+    /** [text] unquoted when it is one quoted token, else as it is. */
+    fun unquote(text: String): String = token(text, 0)?.takeIf { it.second == text.length }?.first ?: text
+
+    /** The path in the quoted token at [from] and the index just past it; null when there is none. */
+    fun token(
+        text: String,
+        from: Int,
+    ): Pair<String, Int>? {
+        if (text.getOrNull(from) != '"') return null
+        val bytes = mutableListOf<Byte>()
+        var i = from + 1
+        var end: Int? = null
+        while (end == null && i < text.length) {
+            when (text[i]) {
+                '"' -> {
+                    end = i + 1
+                }
+
+                '\\' -> {
+                    i = escape(text, i, bytes) ?: break
+                }
+
+                else -> {
+                    // Taken as a run, so a character outside the BMP keeps both halves of its pair.
+                    val stop = text.indexOfAny(charArrayOf('"', '\\'), i).takeIf { it >= 0 } ?: text.length
+                    bytes += text.substring(i, stop).encodeToByteArray().asList()
+                    i = stop
+                }
+            }
+        }
+        return end?.let { bytes.toByteArray().decodeToString() to it }
+    }
+
+    /** Adds the byte of the escape at [at]; the index after it, or null when it is not one git writes. */
+    private fun escape(
+        text: String,
+        at: Int,
+        bytes: MutableList<Byte>,
+    ): Int? {
+        val digits = text.substring(at + 1, minOf(at + 1 + OCTAL_DIGITS, text.length))
+        val octal = digits.length == OCTAL_DIGITS && digits.all { it in '0'..'7' }
+        val value = if (octal) digits.toInt(OCTAL) else text.getOrNull(at + 1)?.let { ESCAPES[it] }?.code
+        value?.let { bytes += it.toByte() }
+        val width = if (octal) OCTAL_DIGITS else 1
+        return value?.let { at + 1 + width }
+    }
 }
 
 private class FileBuilder(
@@ -89,8 +175,8 @@ private class FileBuilder(
         when {
             line.startsWith("new file mode") -> change = FileChange.Added
             line.startsWith("deleted file mode") -> change = FileChange.Deleted
-            line.startsWith("rename from ") -> renamedFrom(line.removePrefix("rename from "))
-            line.startsWith("rename to ") -> path = line.removePrefix("rename to ")
+            line.startsWith("rename from ") -> renamedFrom(QuotedPath.unquote(line.removePrefix("rename from ")))
+            line.startsWith("rename to ") -> path = QuotedPath.unquote(line.removePrefix("rename to "))
             line.startsWith("Binary files ") || line == "GIT binary patch" -> binary = true
         }
     }
@@ -104,7 +190,10 @@ private class FileBuilder(
     private fun side(
         value: String,
         prefix: String,
-    ): String? = value.substringBefore('\t').takeIf { it.startsWith(prefix) }?.removePrefix(prefix)
+    ): String? {
+        val name = QuotedPath.token(value, 0)?.first ?: value.substringBefore('\t')
+        return name.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)
+    }
 
     fun build(): FileDiff? = path?.let { FileDiff(it, oldPath, change, binary, hunks.map(HunkBuilder::build)) }
 }

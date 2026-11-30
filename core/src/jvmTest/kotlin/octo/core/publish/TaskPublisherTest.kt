@@ -74,7 +74,7 @@ class TaskPublisherTest {
         root.deleteRecursively()
     }
 
-    private suspend fun setUp(): Pair<GitTaskPublisher, File> {
+    private suspend fun setUp(baseRef: String = "main"): Pair<GitTaskPublisher, File> {
         val remote = File(root, "remote.git")
         git.run(root.path, listOf("init", "-q", "--bare", "-b", "main", remote.path))
         val repo = File(root, "repo").apply { mkdirs() }
@@ -85,8 +85,8 @@ class TaskPublisherTest {
         git.run(repo.path, listOf("remote", "add", "origin", remote.path))
         git.run(repo.path, listOf("push", "-q", "origin", "main"))
         val worktree = File(root, "worktrees/t1")
-        GitWorkspace(git).createWorktree(repo.path, worktree.path, "octo/t1", "main")
-        val task = Task(id, "Task", repo.path, worktree.path, "octo/t1", "main", AgentId("demo"))
+        GitWorkspace(git).createWorktree(repo.path, worktree.path, "octo/t1", baseRef)
+        val task = Task(id, "Task", repo.path, worktree.path, "octo/t1", baseRef, AgentId("demo"))
         val state = MutableStateFlow(OctoState(tasks = listOf(TaskView(task, AgentStatus.Idle))))
         return GitTaskPublisher(state, git, GitHubCli(launcher)) to worktree
     }
@@ -115,6 +115,18 @@ class TaskPublisherTest {
             val calls = ghLog.readLines()
             assertEquals(1, calls.count { it.startsWith("pr create") })
             assertTrue("pr create --base=main --head=octo/t1 --title=Add b --body=Body text" in calls, calls.toString())
+        }
+
+    @Test
+    fun aTaskCutFromARemoteTrackingRefTargetsTheRemoteBranch() =
+        runBlocking {
+            if (currentHostOs() == HostOs.Windows) return@runBlocking
+            val (publisher, worktree) = setUp(baseRef = "origin/main")
+            File(worktree, "b.txt").writeText("new\n")
+
+            publisher.publish(id, PublishRequest("Add b", "Add b"))
+            val create = ghLog.readLines().single { it.startsWith("pr create") }
+            assertTrue(create.startsWith("pr create --base=main --head=octo/t1"), create)
         }
 
     @Test

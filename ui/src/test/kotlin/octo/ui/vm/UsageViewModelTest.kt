@@ -117,6 +117,21 @@ class UsageViewModelTest {
         }
 
     @Test
+    fun aSuccessfulReloadClearsTheError() =
+        runTest {
+            var broken = true
+            val clock = { if (broken) error("clock unavailable") else now }
+            val vm = UsageViewModel(report(), FakeCatalog(core), backgroundScope, clock, zone)
+            settle()
+            assertEquals("clock unavailable", vm.state.value.error)
+
+            broken = false
+            vm.refresh()
+            settle()
+            assertNull(vm.state.value.error)
+        }
+
+    @Test
     fun aLimitShowsWhenItLifts() {
         assertEquals("Limited until 18:00", limitLabel(UsageLimit(at(28, 18)), now, zone))
         assertEquals("Limited until Oct 29, 09:00", limitLabel(UsageLimit(at(29, 9)), now, zone))

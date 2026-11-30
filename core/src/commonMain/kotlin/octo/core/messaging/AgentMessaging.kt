@@ -251,7 +251,11 @@ class AgentMessaging(
         id: TaskId,
         messages: List<String>,
     ) {
-        queues.update { it - id }
+        // Only what this snapshot holds is sent; a message queued since then waits for the next turn.
+        queues.update { all ->
+            val rest = all[id].orEmpty().drop(messages.size)
+            if (rest.isEmpty()) all - id else all + (id to rest)
+        }
         inFlight.update { it + id }
         scope.launch {
             try {

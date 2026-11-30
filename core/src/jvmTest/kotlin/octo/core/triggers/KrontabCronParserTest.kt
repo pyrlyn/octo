@@ -49,6 +49,23 @@ class KrontabCronParserTest {
     }
 
     @Test
+    fun theHourClocksRepeatDoesNotRunTwice() {
+        // 02:30 summer time ran at 00:30 UTC; 02:30 winter time an hour later is the same wall time.
+        assertEquals(Instant.parse("2026-10-26T01:30:00Z"), next("30 2 * * *", "2026-10-25T00:30:00Z", "Europe/Berlin"))
+        assertEquals(
+            Instant.parse("2026-10-26T01:00:00Z"),
+            next("*/15 2 * * *", "2026-10-25T00:45:00Z", "Europe/Berlin"),
+        )
+    }
+
+    @Test
+    fun aTimeTheClocksSkipRunsOnceTheyArePastIt() {
+        // 02:30 does not exist on 2026-03-29; it runs at 03:30 summer time, not at 01:30 winter time.
+        assertEquals(Instant.parse("2026-03-29T01:30:00Z"), next("30 2 * * *", "2026-03-28T01:30:00Z", "Europe/Berlin"))
+        assertEquals(Instant.parse("2026-03-30T00:30:00Z"), next("30 2 * * *", "2026-03-29T01:30:00Z", "Europe/Berlin"))
+    }
+
+    @Test
     fun expressionsItCannotReadAreRefusedWithAReason() {
         listOf(
             "* * *",

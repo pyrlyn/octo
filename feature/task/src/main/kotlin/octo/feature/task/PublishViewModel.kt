@@ -30,7 +30,7 @@ class PublishViewModel(
     private val publisher: TaskPublisher,
     val taskId: TaskId,
     taskTitle: String,
-    parent: CoroutineScope,
+    private val parent: CoroutineScope,
 ) {
     private val scope = parent.childScope()
     private val mutable = MutableStateFlow(PublishUiState(commitMessage = taskTitle, title = taskTitle))
@@ -45,7 +45,8 @@ class PublishViewModel(
     fun publish() {
         val s = state.value.takeIf { it.canPublish } ?: return
         mutable.update { it.copy(running = true, error = null) }
-        scope.action({ e -> mutable.update { it.copy(running = false, error = e.userMessage) } }) {
+        // Closing the form must not cut a push or a pull request short halfway.
+        parent.action({ e -> mutable.update { it.copy(running = false, error = e.userMessage) } }) {
             val result =
                 publisher.publish(
                     taskId,

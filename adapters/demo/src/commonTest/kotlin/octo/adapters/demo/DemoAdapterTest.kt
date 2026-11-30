@@ -12,6 +12,7 @@ import octo.core.agent.RequestResponse
 import octo.core.agent.Role
 import octo.core.agent.SessionSpec
 import octo.core.agent.StopReason
+import octo.core.agent.ToolStatus
 import octo.testing.Events
 import kotlin.random.Random
 import kotlin.test.Test
@@ -45,6 +46,26 @@ class DemoAdapterTest {
             assertEquals("- Say hi\n", SystemFileSystem.source(file).buffered().use { it.readString() })
             session.close()
             assertEquals(AgentEvent.Exited(0), events.drain().last())
+        }
+
+    @Test
+    fun aFailedWriteStillEndsTheTurn() =
+        runTest {
+            val missing = Path(SystemTemporaryDirectory, "octo-demo-missing-${Random.nextLong().toULong()}")
+            val session = DemoAdapter().start(SessionSpec(missing.toString()))
+            val events = Events(backgroundScope, session)
+
+            session.prompt("Say hi")
+            session.respond(events.next<AgentEvent.PermissionRequested>().id, RequestResponse.Option("allow"))
+            assertEquals(StopReason.EndTurn, events.next<AgentEvent.TurnEnded>().stopReason)
+            assertEquals(
+                ToolStatus.Failed,
+                events.seen
+                    .filterIsInstance<AgentEvent.ToolCall>()
+                    .last()
+                    .status,
+            )
+            session.close()
         }
 
     @Test

@@ -16,7 +16,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -208,7 +207,7 @@ class JsonRpcPeer(
         }
         val error = message["error"] as? JsonObject
         if (error != null) {
-            val code = error["code"]?.jsonPrimitive?.intOrNull ?: JsonRpcException.INTERNAL_ERROR
+            val code = (error["code"] as? JsonPrimitive)?.intOrNull ?: JsonRpcException.INTERNAL_ERROR
             val text = (error["message"] as? JsonPrimitive)?.contentOrNull ?: "Unknown error"
             reply.completeExceptionally(JsonRpcException(code, text, error["data"]))
         } else {

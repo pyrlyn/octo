@@ -63,6 +63,7 @@ internal class TaskAttachments(
      * Sends [response] with the paths of the files saved for each question, then shows the files on
      * the request's transcript entry. Files go only with answers.
      */
+    @Suppress("TooGenericExceptionCaught")
     suspend fun respond(
         task: Task,
         session: AgentSession,
@@ -72,13 +73,20 @@ internal class TaskAttachments(
     ) {
         if (files.values.all { it.isEmpty() }) return session.respond(requestId, response)
         require(response is RequestResponse.Answers) { "Only answers to questions can carry files" }
-        val saved = files.mapValues { (_, list) -> save(task, list) }
-        val answers =
-            response.answers +
-                saved.map { (question, list) ->
-                    question to withPaths(response.answers[question].orEmpty(), list)
-                }
-        session.respond(requestId, RequestResponse.Answers(answers))
+        val saved = mutableMapOf<String, List<Attachment>>()
+        try {
+            files.forEach { (question, list) -> saved[question] = save(task, list) }
+            val answers =
+                response.answers +
+                    saved.map { (question, list) ->
+                        question to withPaths(response.answers[question].orEmpty(), list)
+                    }
+            session.respond(requestId, RequestResponse.Answers(answers))
+        } catch (e: Exception) {
+            // An answer that never reached the agent leaves no message to point at its files.
+            if (e !is CancellationException) drop(task, saved.values.flatten())
+            throw e
+        }
         answered(task.id, requestId, saved.values.flatten())
     }
 

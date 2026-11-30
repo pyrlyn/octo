@@ -23,6 +23,7 @@ import octo.testing.FakeProcess
 import octo.testing.FakeProcessLauncher
 import octo.testing.readFixture
 import octo.testing.replay
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -38,6 +39,16 @@ class CodexAdapterTest {
     }
 
     private fun TestScope.fixture(name: String) = adapter { replay(readFixture("src/commonTest/fixtures/$name")) }
+
+    @Test
+    fun aSilentHandshakeFailsInsteadOfCancelling() =
+        runTest {
+            val (adapter, launcher) = adapter { while (true) readLine() ?: break }
+            val failure = runCatching { adapter.start(SessionSpec("/repo")) }.exceptionOrNull()
+            // The core rethrows a cancellation as its own, which would leave the task starting forever.
+            assertTrue(failure is IllegalStateException && failure !is CancellationException, "$failure")
+            assertTrue(launcher.processes.single().killed)
+        }
 
     @Test
     fun aModelSwitchGoesOutWithTheNextTurn() =
@@ -107,7 +118,8 @@ class CodexAdapterTest {
                     SessionStats(
                         contextUsed = 150,
                         contextWindow = 272_000,
-                        inputTokens = 500,
+                        // 500 input tokens, 400 of them read from the cache.
+                        inputTokens = 100,
                         outputTokens = 90,
                         cacheReadTokens = 400,
                         contextParts = ContextParts(input = 120, output = 30),

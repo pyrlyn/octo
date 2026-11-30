@@ -85,12 +85,14 @@ class Storage private constructor(
             fs: FileSystem = SystemFileSystem,
         ): Storage {
             val warnings = mutableListOf<String>()
+            val file = openFile(paths.database, fs, warnings)
             val db =
-                openFile(paths.database, fs, warnings)
+                file
                     ?: build(Room.inMemoryDatabaseBuilder { OctoDatabaseConstructor.initialize() }).also {
                         warnings += "Octo is running without saving anything until ${paths.database} can be opened"
                     }
-            warnings += JsonImport(db, paths, fs).run()
+            // A database in memory is gone on exit, so the files stay for the next start to import.
+            warnings += JsonImport(db, paths, fs, renameFiles = file != null).run()
             return Storage(db, warnings)
         }
 

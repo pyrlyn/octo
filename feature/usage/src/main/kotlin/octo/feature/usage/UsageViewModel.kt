@@ -103,6 +103,7 @@ class UsageViewModel(
                         chart = summary.series,
                         loading = false,
                         warnings = summary.warnings,
+                        error = null,
                     )
                 }
             }

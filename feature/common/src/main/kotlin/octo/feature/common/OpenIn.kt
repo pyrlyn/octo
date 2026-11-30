@@ -219,20 +219,24 @@ internal fun startDetached(
     command: List<String>,
     folder: String?,
 ) {
-    val process =
-        ProcessBuilder(command)
-            .apply { folder?.let { directory(File(it)) } }
-            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-            .redirectErrorStream(false)
-            .start()
-    process.outputStream.close()
-    if (process.waitFor(LAUNCH_WAIT_SECONDS, TimeUnit.SECONDS) && process.exitValue() != 0) {
-        val reason =
-            process.errorStream
-                .bufferedReader()
-                .readText()
-                .trim()
-        throw IOException(reason.ifEmpty { "${command.first()} exited with ${process.exitValue()}" })
+    // A pipe nobody drains would block an app that keeps running, or kill it once Octo quits, so
+    // its errors go to a file that is read only when the launcher fails at once.
+    val errors = File.createTempFile("octo-launch", ".log")
+    try {
+        val process =
+            ProcessBuilder(command)
+                .apply { folder?.let { directory(File(it)) } }
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(errors)
+                .start()
+        process.outputStream.close()
+        if (process.waitFor(LAUNCH_WAIT_SECONDS, TimeUnit.SECONDS) && process.exitValue() != 0) {
+            val reason = errors.readText().trim()
+            throw IOException(reason.ifEmpty { "${command.first()} exited with ${process.exitValue()}" })
+        }
+    } finally {
+        // Windows refuses to delete a file the still running app holds open.
+        if (!errors.delete()) errors.deleteOnExit()
     }
 }
 

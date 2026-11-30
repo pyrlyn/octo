@@ -32,6 +32,8 @@ internal class JsonImport(
     private val db: OctoDatabase,
     private val paths: OctoPaths,
     private val fs: FileSystem,
+    /** False leaves the files under their names, for a database that does not outlive the run. */
+    private val renameFiles: Boolean = true,
 ) {
     /** The warnings of the import; none when it already ran. */
     suspend fun run(): List<String> =
@@ -71,7 +73,7 @@ internal class JsonImport(
         val imported =
             stateFiles.filter(::exists) + lists.filter { it.warning == null }.map { it.path } + paths.acknowledgements
         warnings += lists.mapNotNull { list -> list.warning?.let { "Did not import ${list.path}: $it" } }
-        warnings += rename(imported.filter(::exists))
+        if (renameFiles) warnings += rename(imported.filter(::exists))
         return warnings
     }
 

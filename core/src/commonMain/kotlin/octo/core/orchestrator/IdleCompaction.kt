@@ -1,6 +1,5 @@
 package octo.core.orchestrator
 
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,8 +51,7 @@ internal class IdleCompaction(
             .distinctUntilChanged()
             .collectLatest { next ->
                 next ?: return@collectLatest
-                delay(next - clock.now().toEpochMilliseconds())
-                val now = clock.now().toEpochMilliseconds()
+                val now = clock.waitUntil(next)
                 val ready = due.value.filterValues { it <= now }.keys
                 due.update { it - ready }
                 ready.forEach(compact)

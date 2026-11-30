@@ -61,7 +61,7 @@ class NotificationsViewModel(
 
     private fun showing(id: TaskId) =
         main.state.value.let {
-            it.selected == id && !it.agentsOpen && !it.usageOpen
+            it.selected == id && !it.agentsOpen && !it.usageOpen && !it.settingsOpen
         }
 
     private companion object {

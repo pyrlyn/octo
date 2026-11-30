@@ -67,6 +67,32 @@ class DiffParserTest {
     }
 
     @Test
+    fun readsThePathsGitQuotes() {
+        val diff =
+            """
+            diff --git "a/say \"hi\".txt" "b/say \"hi\".txt"
+            index 1111111..2222222 100644
+            --- "a/say \"hi\".txt"
+            +++ "b/say \"hi\".txt"
+            @@ -1 +1 @@
+            -a
+            +b
+            diff --git "a/back\\slash" "b/back\\slash"
+            index 1111111..2222222 100644
+            Binary files "a/back\\slash" and "b/back\\slash" differ
+            diff --git a/plain.txt "b/tab\there\303\251.txt"
+            similarity index 100%
+            rename from plain.txt
+            rename to "tab\there\303\251.txt"
+            """.trimIndent()
+
+        val files = DiffParser.parse(diff)
+        assertEquals(listOf("say \"hi\".txt", "back\\slash", "tab\thereé.txt"), files.map { it.path })
+        assertEquals(1 to 1, files[0].additions to files[0].deletions)
+        assertEquals("plain.txt", files[2].oldPath)
+    }
+
+    @Test
     fun ignoresGarbage() {
         assertEquals(emptyList(), DiffParser.parse(""))
         assertEquals(emptyList(), DiffParser.parse("not a diff\n@@ nonsense @@"))

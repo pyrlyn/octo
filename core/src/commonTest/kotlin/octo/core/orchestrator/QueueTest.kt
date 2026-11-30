@@ -163,6 +163,24 @@ class QueueTest {
         }
 
     @Test
+    fun aWaitingTaskRestartedBeforeItsTurnKeepsTheSlotItGot() =
+        runTest {
+            val s = ids(mapOf(null to 1))
+            val first = task(s)
+            val second = task(s)
+            val third = task(s)
+
+            // The slot passes to the second task, which a restart starts before its queued start runs.
+            s.core.stop(first)
+            s.core.restart(second)
+            testScheduler.runCurrent()
+
+            assertEquals(AgentStatus.Idle, s.status(second))
+            assertEquals(AgentStatus.Queued, s.status(third))
+            assertEquals(2, s.adapter.sessions.size)
+        }
+
+    @Test
     fun anAgentThatExitsOnItsOwnFreesItsSlot() =
         runTest {
             val s = ids(mapOf(null to 1))

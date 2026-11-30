@@ -74,6 +74,23 @@ class JsonRpcPeerTest {
         }
 
     @Test
+    fun malformedErrorCodeStillFailsOnlyThatRequest() =
+        runTest {
+            val incoming = Channel<String>(Channel.UNLIMITED)
+            val sent = Channel<String>(Channel.UNLIMITED)
+            val peer = JsonRpcPeer(backgroundScope, { sent.send(it) }, Recorder())
+            val runner = backgroundScope.launch { peer.run(incoming.receiveAsFlow()) }
+
+            val reply = async { runCatching { peer.request("x") } }
+            val id = parse(sent.receive())["id"]
+            incoming.send("""{"id":$id,"error":{"code":{},"message":"x"}}""")
+            val error = reply.await().exceptionOrNull() as JsonRpcException
+            assertEquals(JsonRpcException.INTERNAL_ERROR, error.code)
+            assertEquals("x", error.message)
+            assertTrue(runner.isActive)
+        }
+
+    @Test
     fun answersServerRequestsAndHandlesNotifications() =
         runTest {
             val incoming = Channel<String>(Channel.UNLIMITED)

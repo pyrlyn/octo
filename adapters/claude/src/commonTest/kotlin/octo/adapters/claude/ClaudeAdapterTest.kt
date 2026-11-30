@@ -25,6 +25,7 @@ import octo.testing.FakeProcess
 import octo.testing.FakeProcessLauncher
 import octo.testing.readFixture
 import octo.testing.replay
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -259,6 +260,46 @@ class ClaudeAdapterTest {
                     .single()
                     .written.size,
             )
+        }
+
+    @Test
+    fun requestsLeftOpenAreResolvedWhenTheTurnOrTheProcessEnds() =
+        runTest {
+            val (adapter, _) = fixture("open-request.transcript")
+            val session = adapter.start(SessionSpec("/repo"))
+            val events = Events(backgroundScope, session)
+            session.prompt("One")
+            events.next<AgentEvent.TurnEnded>()
+            assertTrue(AgentEvent.RequestResolved("perm-1") in events.seen)
+            session.prompt("Two")
+            val all = events.drain()
+            assertEquals(
+                listOf("perm-1", "perm-2"),
+                all.filterIsInstance<AgentEvent.RequestResolved>().map { it.id },
+            )
+            assertTrue(all.indexOf(AgentEvent.RequestResolved("perm-2")) < all.indexOf(AgentEvent.Exited(1)))
+        }
+
+    @Test
+    fun unansweredControlRequestsFailInsteadOfCancelling() =
+        runTest {
+            // The core rethrows a cancellation as its own, which would leave the task starting forever.
+            fun assertPlainFailure(failure: Throwable?) =
+                assertTrue(failure is IllegalStateException && failure !is CancellationException, "$failure")
+
+            val (silent, _) = adapter { while (true) readLine() ?: break }
+            assertPlainFailure(runCatching { silent.start(SessionSpec("/repo")) }.exceptionOrNull())
+
+            val (adapter, _) =
+                adapter {
+                    readLine()
+                    emit("""{"type":"control_response","response":{"subtype":"success","request_id":"req_1"}}""")
+                    while (true) readLine() ?: break
+                }
+            val session = adapter.start(SessionSpec("/repo"))
+            assertPlainFailure(runCatching { session.cancel() }.exceptionOrNull())
+            assertPlainFailure(runCatching { session.setModel("sonnet") }.exceptionOrNull())
+            session.close()
         }
 
     @Test

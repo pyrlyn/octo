@@ -4,7 +4,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -47,7 +46,10 @@ import octo.core.process.RunningProcess
 import kotlin.coroutines.CoroutineContext
 import kotlin.io.encoding.Base64
 
+// One small handler per message type Claude sends; splitting them would split one protocol.
+
 /** Maps Claude's stream-json messages and control requests to [AgentEvent]s. */
+@Suppress("TooManyFunctions")
 internal class ClaudeSession(
     process: RunningProcess,
     context: CoroutineContext,
@@ -78,7 +80,7 @@ internal class ClaudeSession(
     private var cacheTtlMs: Long? = null
 
     override suspend fun initialize(spec: SessionSpec) {
-        withTimeout(INITIALIZE_TIMEOUT_MS) {
+        withReplyTimeout(INITIALIZE_TIMEOUT_MS, "initialize") {
             control(
                 buildJsonObject {
                     put("subtype", "initialize")
@@ -159,11 +161,13 @@ internal class ClaudeSession(
 
     override suspend fun cancel() {
         lock.withLock { cancelling = true }
-        withTimeout(INTERRUPT_TIMEOUT_MS) { control(buildJsonObject { put("subtype", "interrupt") }) }
+        withReplyTimeout(INTERRUPT_TIMEOUT_MS, "the interrupt") {
+            control(buildJsonObject { put("subtype", "interrupt") })
+        }
     }
 
     override suspend fun setModel(model: String) {
-        withTimeout(INTERRUPT_TIMEOUT_MS) {
+        withReplyTimeout(INTERRUPT_TIMEOUT_MS, "the model switch") {
             control(
                 buildJsonObject {
                     put("subtype", "set_model")
@@ -176,7 +180,7 @@ internal class ClaudeSession(
     // Claude refuses a switch to bypassPermissions unless the session started able to; the core
     // then keeps the mode for the next start.
     override suspend fun setPermissionMode(mode: PermissionMode) {
-        withTimeout(INTERRUPT_TIMEOUT_MS) {
+        withReplyTimeout(INTERRUPT_TIMEOUT_MS, "the permission mode switch") {
             control(
                 buildJsonObject {
                     put("subtype", "set_permission_mode")
@@ -198,6 +202,14 @@ internal class ClaudeSession(
         }
         val waiting = lock.withLock { outgoing.values.toList().also { outgoing.clear() } }
         waiting.forEach { it.completeExceptionally(IllegalStateException("Claude exited")) }
+        withdrawPending()
+    }
+
+    // Claude stops waiting for its open requests once the turn or the process ends, without always
+    // cancelling them first; an answer sent later would reach nobody.
+    private suspend fun withdrawPending() {
+        val open = lock.withLock { pending.keys.toList().also { pending.clear() } }
+        open.forEach { emit(AgentEvent.RequestResolved(it)) }
     }
 
     private suspend fun handle(message: JsonObject) {
@@ -331,6 +343,7 @@ internal class ClaudeSession(
                 else -> StopReason.EndTurn
             }
         val usage = message.obj("usage")
+        withdrawPending()
         turnStats(usage, message.obj("modelUsage"))
         emit(
             AgentEvent.TurnEnded(

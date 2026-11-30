@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -304,11 +305,7 @@ private fun Transcript(
             ?.agent
             ?.value
             .orEmpty()
-    // Follow the live output like a terminal does; tool updates and streamed text change the last
-    // entry in place, so its content is a key too.
-    LaunchedEffect(entries.size, entries.lastOrNull()) {
-        if (entries.isNotEmpty()) list.scrollToItem(entries.lastIndex)
-    }
+    FollowTheEnd(entries, list)
     SelectionContainer(modifier) {
         LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(if (mac) MacSpace.xxxl else Gap)) {
             itemsIndexed(entries) { _, entry ->
@@ -338,6 +335,38 @@ private fun Transcript(
                 }
             }
         }
+    }
+}
+
+// Follow the live output like a terminal does, but only while the user stays at the end: one who
+// scrolled back, or jumped there from the history rail, is reading and must not be pulled down.
+@Composable
+private fun FollowTheEnd(
+    entries: List<TranscriptEntry>,
+    list: LazyListState,
+) {
+    var follow by remember(list) { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        var index = list.firstVisibleItemIndex
+        var offset = list.firstVisibleItemScrollOffset
+        // Output landing below the view leaves the first visible item where it is, so only a scroll
+        // moves it; an upward one means the user left the end, and reaching the end resumes following.
+        snapshotFlow { Triple(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, list.canScrollForward) }
+            .collect { (newIndex, newOffset, more) ->
+                when {
+                    !more -> follow = true
+                    newIndex < index || (newIndex == index && newOffset < offset) -> follow = false
+                }
+                index = newIndex
+                offset = newOffset
+            }
+    }
+    // Tool updates and streamed text change the last entry in place, so its content is a key too.
+    LaunchedEffect(entries.size, entries.lastOrNull()) {
+        val last = entries.lastOrNull() ?: return@LaunchedEffect
+        // The user's own prompt always brings the view back to the end.
+        if (last is TranscriptEntry.Text && last.role == Role.User) follow = true
+        if (follow && !list.isScrollInProgress) list.scrollToItem(entries.lastIndex)
     }
 }
 

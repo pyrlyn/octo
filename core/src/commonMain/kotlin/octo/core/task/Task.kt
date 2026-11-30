@@ -78,6 +78,11 @@ data class Task(
     val revertNote: String? = null,
     /** When the agent's status last changed (epoch milliseconds); null in state files from before it. */
     val activeAtMs: Long? = null,
+    /**
+     * The id last given to a queued prompt; ids never repeat, so an edit the UI sent for a message
+     * that has gone out cannot land on a newer one. 0 in state files from before it.
+     */
+    val lastQueuedId: Int = 0,
 )
 
 /** The worktree's files at one moment, kept as a commit on [ref] in the task's repository. */

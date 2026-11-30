@@ -103,6 +103,29 @@ class CompareViewModelTest {
         }
 
     @Test
+    fun creatingAgainRetriesOnlyThePicksThatFailed() =
+        runTest {
+            core.failingModels += listOf("gone", "late")
+            val vm = ready()
+            vm.toggleCompared(demo)
+            vm.editComparedModels(demo, "small, gone, late")
+            vm.create()
+            settle()
+            assertEquals(mapOf(demo to "gone, late"), vm.state.value.compared)
+
+            core.failingModels -= "late"
+            vm.create()
+            settle()
+            assertEquals(
+                listOf(
+                    "create Fix the login bug · demo (small) Fix the login bug",
+                    "create Fix the login bug · demo (late) Fix the login bug",
+                ),
+                creates(),
+            )
+        }
+
+    @Test
     fun aComparisonIsListedTogetherUnderItsTitle() =
         runTest {
             val group = TaskGroup("g", "Fix login")

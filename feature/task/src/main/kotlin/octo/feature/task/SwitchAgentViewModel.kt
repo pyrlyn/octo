@@ -51,7 +51,7 @@ class SwitchAgentViewModel(
     private val core: OctoCore,
     private val catalog: AgentCatalog,
     private val taskId: TaskId,
-    parent: CoroutineScope,
+    private val parent: CoroutineScope,
 ) {
     private val scope = parent.childScope()
     private val mutable = MutableStateFlow(SwitchAgentUiState())
@@ -89,7 +89,8 @@ class SwitchAgentViewModel(
         val s = state.value.takeIf { it.canSwitch } ?: return
         val agent = s.selectedAgent ?: return
         mutable.update { it.copy(switching = true, error = null) }
-        scope.action(::fail) {
+        // Closing the dialog must not cut a switch short with the old agent stopped and the new one not started.
+        parent.action(::fail) {
             catalog.pendingTerms(agent.id)?.let { terms ->
                 mutable.update { it.copy(switching = false, terms = TermsNotice(agent, terms)) }
                 return@action

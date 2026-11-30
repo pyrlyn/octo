@@ -86,7 +86,14 @@ internal class CursorSession(
             putJsonArray("answers") {
                 asked.forEach { q ->
                     val qid = q.string("id").orEmpty()
-                    val picked = response.answers[qid]?.split(RequestResponse.Answers.SEPARATOR).orEmpty()
+                    val answer = response.answers[qid]
+                    // Only a multi-select answer is joined, so a single label may contain the separator.
+                    val picked =
+                        when {
+                            answer == null -> emptyList()
+                            q.bool("allowMultiple") == true -> answer.split(RequestResponse.Answers.SEPARATOR)
+                            else -> listOf(answer)
+                        }
                     val ids = options(q).filter { (_, label) -> label in picked }.map { it.first }
                     add(
                         buildJsonObject {

@@ -31,8 +31,7 @@ internal suspend fun MutableStateFlow<OctoState>.wakeSnoozed(clock: Clock) {
         .distinctUntilChanged()
         .collectLatest { until ->
             until ?: return@collectLatest
-            delay(until - clock.now().toEpochMilliseconds())
-            val now = clock.now().toEpochMilliseconds()
+            val now = clock.waitUntil(until)
             update { state ->
                 state.copy(
                     tasks =
@@ -46,3 +45,16 @@ internal suspend fun MutableStateFlow<OctoState>.wakeSnoozed(clock: Clock) {
 }
 
 private fun TaskView.awake() = copy(task = task.copy(place = TaskPlace.Active))
+
+/**
+ * Waits until the wall clock reads [untilMs] and returns the time then. A clock set back during
+ * the wait would leave nothing due after one delay, and no new value would come to try again.
+ */
+internal suspend fun Clock.waitUntil(untilMs: Long): Long {
+    var current = now().toEpochMilliseconds()
+    while (current < untilMs) {
+        delay(untilMs - current)
+        current = now().toEpochMilliseconds()
+    }
+    return current
+}

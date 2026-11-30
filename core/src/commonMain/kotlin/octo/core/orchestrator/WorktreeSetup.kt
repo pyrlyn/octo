@@ -29,7 +29,9 @@ internal class WorktreeSetup(
     suspend fun run(task: Task): String? {
         val command = commands[task.repo.trimEnd('/')] ?: return null
         val title = "Setup: $command"
-        entry(task.id, title, ToolStatus.InProgress)
+        // A fork or a move brings an earlier run's entry along, which a shared id would overwrite.
+        val toolId = "$TOOL_ID.${randomId()}"
+        entry(task.id, toolId, title, ToolStatus.InProgress)
         val result =
             try {
                 withTimeoutOrNull(TIMEOUT_MS) { workspace(task).runSetup(task.worktree, command) }
@@ -41,18 +43,19 @@ internal class WorktreeSetup(
         val output = result?.let { listOf(it.stdout, it.stderr).filter(String::isNotBlank).joinToString("\n") }
         val detail = output?.takeLast(MAX_OUTPUT)?.ifBlank { null }
         val ok = result?.exitCode == 0
-        entry(task.id, title, if (ok) ToolStatus.Completed else ToolStatus.Failed, detail)
+        entry(task.id, toolId, title, if (ok) ToolStatus.Completed else ToolStatus.Failed, detail)
         val why = result?.let { "exited with code ${it.exitCode}" } ?: "timed out"
         return if (ok) null else "The setup command $why; the agent was not started"
     }
 
     private fun entry(
         id: TaskId,
+        toolId: String,
         title: String,
         status: ToolStatus,
         detail: String? = null,
     ) {
-        val event = AgentEvent.ToolCall(TOOL_ID, title, "execute", status, detail)
+        val event = AgentEvent.ToolCall(toolId, title, "execute", status, detail)
         transcripts.update { it + (id to Transcript.reduce(it[id].orEmpty(), event)) }
     }
 

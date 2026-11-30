@@ -164,6 +164,23 @@ class AttachmentsTest {
         }
 
     @Test
+    fun anAnswerThatFailsToGoDeletesItsFiles() =
+        runTest {
+            val s = setup()
+            val id = task(s)
+            val session = s.adapter.sessions.single()
+            session.emit(AgentEvent.QuestionAsked("q", listOf(Question("why", "What broke?"))))
+            testScheduler.runCurrent()
+            session.refuseRespond = true
+
+            assertFailsWith<IllegalStateException> {
+                s.core.respond(id, "q", RequestResponse.Answers(mapOf("why" to "This")), mapOf("why" to listOf(log)))
+            }
+            val left = if (SystemFileSystem.exists(s.folder(id))) SystemFileSystem.list(s.folder(id)) else emptyList()
+            assertTrue(left.isEmpty(), left.toString())
+        }
+
+    @Test
     fun aRevertDropsTheFilesOfDiscardedMessages() =
         runTest {
             val s = setup(checkpoints = true)

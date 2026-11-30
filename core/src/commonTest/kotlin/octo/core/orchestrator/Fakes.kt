@@ -50,6 +50,7 @@ internal class FakeSession(
     val steered = mutableListOf<String>()
     var refuseSteer = false
     val responses = mutableListOf<Pair<String, RequestResponse>>()
+    var refuseRespond = false
     var cancelled = 0
     val modes = mutableListOf<PermissionMode>()
     var refuseMode = false
@@ -85,6 +86,7 @@ internal class FakeSession(
         requestId: String,
         response: RequestResponse,
     ) {
+        check(!refuseRespond) { "the request is gone" }
         responses += requestId to response
     }
 
@@ -207,11 +209,14 @@ internal class FakeWorkspace :
 
     override suspend fun isDirty(worktree: String) = worktree in dirty
 
+    var failRemove = false
+
     override suspend fun removeWorktree(
         repo: String,
         worktree: String,
         force: Boolean,
     ) {
+        check(!failRemove) { "the worktree is locked" }
         removed += worktree
     }
 

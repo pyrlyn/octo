@@ -32,11 +32,21 @@ class EndToEndTest {
     private val octoHome = File(root, "octo").apply { mkdirs() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // Only git is on the PATH: probing the agent CLIs installed on the machine takes seconds each on a
+    // fresh HOME and made the test depend on what happens to be installed.
+    private val bin =
+        File(root, "bin").apply {
+            mkdirs()
+            val git =
+                File(requireNotNull(runBlocking { JvmProcessLauncher().which("git") }) { "git is not on the PATH" })
+            Files.createSymbolicLink(File(this, git.name).toPath(), git.toPath())
+        }
+
     // git must never read the user's real configuration or identity.
     private val launcher =
         JvmProcessLauncher(
             mapOf(
-                "PATH" to (System.getenv("PATH") ?: ""),
+                "PATH" to listOf(bin.path, "/usr/bin", "/bin").joinToString(File.pathSeparator),
                 "HOME" to home.path,
                 "XDG_CONFIG_HOME" to File(home, ".config").path,
                 "GIT_CONFIG_GLOBAL" to File(home, "gitconfig").apply { writeText("") }.path,

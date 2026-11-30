@@ -2,7 +2,6 @@ package octo.adapters.codex
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -62,7 +61,7 @@ internal class CodexSession(
 
     override suspend fun initialize(spec: SessionSpec) {
         val thread =
-            withTimeout(HANDSHAKE_TIMEOUT_MS) {
+            withReplyTimeout(HANDSHAKE_TIMEOUT_MS, "the handshake") {
                 peer.request(
                     "initialize",
                     buildJsonObject {
@@ -317,14 +316,16 @@ internal class CodexSession(
     private suspend fun tokenUsage(p: JsonObject) {
         val tokens = p.obj("tokenUsage") ?: return
         val total = tokens.obj("total")
+        val cached = total?.long("cachedInputTokens")
         emit(
             AgentEvent.StatsUpdated(
                 SessionStats(
                     contextUsed = tokens.obj("last")?.long("totalTokens"),
                     contextWindow = tokens.long("modelContextWindow"),
-                    inputTokens = total?.long("inputTokens"),
+                    // Cached input is counted inside the input and reported again as cache reads.
+                    inputTokens = total?.long("inputTokens")?.let { (it - (cached ?: 0)).coerceAtLeast(0) },
                     outputTokens = total?.long("outputTokens"),
-                    cacheReadTokens = total?.long("cachedInputTokens"),
+                    cacheReadTokens = cached,
                     cacheWriteTokens = total?.long("cacheWriteInputTokens"),
                     contextParts = tokens.obj("last")?.let(::contextParts),
                 ),
