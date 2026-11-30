@@ -70,6 +70,21 @@ private class JvmRunningProcess(
     override val stdout: Flow<String> = out.receiveAsFlow()
     override val stderr: Flow<String> = err.receiveAsFlow()
 
+    init {
+        // A background child that inherited the pipes keeps them open after the process exits, and
+        // cancelling cannot interrupt the blocking read, so the output ends by closing what the
+        // readers feed. Tied to the exit itself: agent sessions wait for the output to end before
+        // they ask for the exit code.
+        process.onExit().thenRun {
+            scope.launch {
+                delay(STREAM_DRAIN_MS)
+                out.close()
+                err.close()
+                scope.cancel()
+            }
+        }
+    }
+
     // Reading starts at spawn so nothing is lost before a collector subscribes.
     private fun pump(stream: InputStream): Channel<String> {
         val channel = Channel<String>(Channel.UNLIMITED)
@@ -108,21 +123,16 @@ private class JvmRunningProcess(
         }
     }
 
-    override suspend fun awaitExit(): Int {
-        val code = process.onExit().await().exitValue()
-        scope.launch {
-            delay(STREAM_DRAIN_MS)
-            scope.cancel()
-        }
-        return code
-    }
+    override suspend fun awaitExit(): Int = process.onExit().await().exitValue()
 
     override fun kill() {
-        process.descendants().forEach { it.destroy() }
+        // Taken now: once the root exits its children are re-parented and no longer its descendants.
+        val tree = process.descendants().toList()
+        tree.forEach { it.destroy() }
         process.destroy()
         scope.launch {
             delay(KILL_GRACE_MS)
-            process.descendants().forEach { it.destroyForcibly() }
+            tree.forEach { it.destroyForcibly() }
             process.destroyForcibly()
         }
     }

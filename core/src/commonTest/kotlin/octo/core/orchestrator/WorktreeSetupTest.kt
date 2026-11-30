@@ -99,6 +99,14 @@ class WorktreeSetupTest {
                     .first,
             )
             assertEquals(2, s.adapter.sessions.size)
+            // The parent's setup came along with its transcript; the fork's own run is a new entry.
+            val setups =
+                s.core
+                    .transcript(child)
+                    .first()
+                    .filterIsInstance<TranscriptEntry.Tool>()
+            assertEquals(2, setups.size)
+            assertTrue(setups.all { it.status == ToolStatus.Completed })
         }
 
     @Test

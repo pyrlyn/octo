@@ -53,8 +53,12 @@ internal class StartQueue(
         }
     }
 
-    // The task may have been stopped or removed while it waited for the lock.
+    // The task may have been stopped or removed while it waited for the lock, or started by a
+    // restart that took the slot it was handed; that agent keeps the slot.
     private suspend fun startWaiting(start: Waiting) {
-        if (state.value[start.id]?.status == AgentStatus.Queued) launchHeld(start) else free(start.id)
+        when {
+            state.value[start.id]?.status == AgentStatus.Queued -> launchHeld(start)
+            !running(start.id) -> free(start.id)
+        }
     }
 }

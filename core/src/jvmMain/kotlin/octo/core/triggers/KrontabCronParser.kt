@@ -3,7 +3,9 @@ package octo.core.triggers
 import dev.inmo.krontab.KronScheduler
 import dev.inmo.krontab.buildSchedule
 import korlibs.time.DateTime
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -104,11 +106,39 @@ private class KrontabCron(
 
     private suspend fun match(after: Instant): Instant? {
         val from = after + 1.milliseconds
-        val first = at(from, offset(from)) ?: return null
-        // Across a daylight-saving change the offset at the run differs from the one now.
-        val offset = offset(first)
-        return if (offset == offset(from)) first else at(from, offset)?.takeIf { it > after } ?: first
+        val first = at(from, offset(from))
+        val offset = first?.let(::offset)
+        return if (first == null || offset == offset(from)) first else acrossChange(after, first, offset!!)
     }
+
+    // Across a daylight-saving change the offset at the run differs from the one now.
+    private suspend fun acrossChange(
+        after: Instant,
+        first: Instant,
+        offset: Int,
+    ): Instant? {
+        var run: Instant? = at(after + 1.milliseconds, offset)?.takeIf { it > after } ?: return first
+        // Clocks going back repeat an hour; a wall time that already ran in it does not run again.
+        val ran = wall(after, offset(after))
+        var tries = 0
+        while (run != null && wall(run, offset) <= ran && tries++ < MINUTES_PER_HOUR) {
+            run = at(run + 1.milliseconds, offset)
+        }
+        // Clocks going forward skip an hour; a run inside it happens once the clock is past it.
+        return run?.let { if (offset(it) == offset) it else resolve(wall(it, offset)) }
+    }
+
+    private fun wall(
+        at: Instant,
+        offsetMinutes: Int,
+    ): LocalDateTime =
+        LocalDateTime.ofInstant(
+            java.time.Instant.ofEpochMilli(at.toEpochMilliseconds()),
+            ZoneOffset.ofTotalSeconds(offsetMinutes * SECONDS_PER_MINUTE),
+        )
+
+    private fun resolve(wall: LocalDateTime): Instant =
+        Instant.fromEpochMilliseconds(wall.atZone(zone()).toInstant().toEpochMilli())
 
     private suspend fun at(
         from: Instant,
@@ -139,6 +169,9 @@ private class KrontabCron(
 
     private companion object {
         const val SECONDS_PER_MINUTE = 60
+
+        /** A minute schedule meets at most one repeated hour of runs. */
+        const val MINUTES_PER_HOUR = 60
 
         /** One clamped day per month at most; enough to reach a 29th of February. */
         const val MONTHS_TO_TRY = 64

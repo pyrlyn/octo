@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,13 +88,18 @@ private fun Body(
                     Modifier.width(FileListWidth).fillMaxHeight().padding(Gap),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    items(state.files, key = { it.path }) { file ->
-                        FileRow(file, selected = file.path == state.selectedPath, onClick = { vm.select(file.path) })
+                    // git can list one path twice (a type change, or a file removed from the index but
+                    // kept on disk), so the path alone is not a unique key.
+                    itemsIndexed(state.files, key = { i, file -> "$i:${file.path}" }) { _, file ->
+                        FileRow(file, selected = file === state.selected, onClick = { vm.select(file.path) })
                     }
                 }
                 Box(Modifier.width(0.5.dp).fillMaxHeight().background(Pyrlyn.colors.glassEdge))
                 state.selected?.let {
-                    FileView(it, state.preview, state.showDiff, vm::toggleDiff, Modifier.weight(1f))
+                    // Scroll positions are remembered by place, so each file gets fresh ones.
+                    key(it.path) {
+                        FileView(it, state.preview, state.showDiff, vm::toggleDiff, Modifier.weight(1f))
+                    }
                 }
             }
         }

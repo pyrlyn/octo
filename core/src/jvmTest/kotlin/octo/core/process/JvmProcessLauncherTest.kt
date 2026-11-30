@@ -1,10 +1,12 @@
 package octo.core.process
 
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.seconds
 
 class JvmProcessLauncherTest {
     private val windows = System.getProperty("os.name").lowercase().contains("windows")
@@ -35,6 +37,15 @@ class JvmProcessLauncherTest {
                     ),
                 )
             assertEquals("base spec nohome", result.stdout)
+        }
+
+    @Test
+    fun runReturnsWhileABackgroundChildHoldsThePipes() =
+        runBlocking {
+            if (windows) return@runBlocking
+            val result = withTimeout(20.seconds) { launcher.run(shell("sleep 15 & echo hi")) }
+            assertEquals(0, result.exitCode)
+            assertEquals("hi", result.stdout)
         }
 
     @Test

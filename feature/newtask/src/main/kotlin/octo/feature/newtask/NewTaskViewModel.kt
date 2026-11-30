@@ -341,8 +341,15 @@ class NewTaskViewModel(
                 if (failed.isEmpty()) {
                     it.copy(creating = false, created = result.tasks.firstOrNull())
                 } else {
+                    // Only the failed picks stay chosen, so pressing Create again does not start
+                    // a second copy of the ones already running.
+                    val retry =
+                        result.failures
+                            .groupBy({ (pick, _) -> pick.agent }, { (pick, _) -> pick.model })
+                            .mapValues { (_, models) -> models.filterNotNull().joinToString(", ") }
                     it.copy(
                         creating = false,
+                        compared = retry,
                         error = "Started ${result.tasks.size} of ${picks.size}. Not started: $failed",
                     )
                 }

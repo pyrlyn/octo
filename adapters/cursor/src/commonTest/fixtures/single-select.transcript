@@ -1,0 +1,10 @@
+# A single-select question whose option label contains the answer separator (synthetic).
+> {"id":1,"method":"initialize"}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{},"authMethods":[]}}
+> {"id":2,"method":"session/new"}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"s-1"}}
+> {"id":3,"method":"session/prompt"}
+< {"jsonrpc":"2.0","id":101,"method":"cursor/ask_question","params":{"toolCallId":"q1","title":"Go on","questions":[{"id":"go","prompt":"Proceed?","options":[{"id":"y","label":"Yes, continue"},{"id":"n","label":"No"}],"allowMultiple":false}]}}
+> {"id":101,"result":{"outcome":{"outcome":"answered","answers":[{"questionId":"go","selectedOptionIds":["y"]}]}}}
+< {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}
+x 0

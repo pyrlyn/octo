@@ -1,6 +1,7 @@
 package octo.core.orchestrator
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -614,9 +615,10 @@ class Orchestrator private constructor(
                 throw WorktreeDirtyException(taskId, task.worktree)
             }
             stopLocked(taskId)
+            // A worktree git refuses to remove keeps the task, so its checkpoints and files stay with it.
+            workspace?.removeWorktree(task.repo, task.worktree, force)
             checkpoints.forget(task)
             attached.dropAll(task)
-            workspace?.removeWorktree(task.repo, task.worktree, force)
             mutableState.update { state ->
                 val layout =
                     state.layout.takeUnless { it.selectedTask == taskId } ?: state.layout.copy(selectedTask = null)
@@ -731,8 +733,10 @@ class Orchestrator private constructor(
                 return
             }
         val runtime = Runtime(session, agent, adapter.capabilities, scope)
-        runtime.job = runtime.scope.launch { collect(id, runtime) }
+        // Registered before the collector runs, so a stream that ends at once still finds it and frees the slot.
+        runtime.job = runtime.scope.launch(start = CoroutineStart.LAZY) { collect(id, runtime) }
         runtimes.update { it + (id to runtime) }
+        runtime.job.start()
     }
 
     // A broken event stream fails this task only.

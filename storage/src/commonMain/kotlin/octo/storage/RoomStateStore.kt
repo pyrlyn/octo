@@ -26,15 +26,21 @@ internal class RoomStateStore(
     // Tasks whose rows no longer decode; saves keep them, so a newer Octo can still read them.
     private var unreadable = emptySet<String>()
 
+    // Set when the last load failed: what the database holds is unknown, and a save would delete
+    // every row the empty state does not name.
+    private var refusal: String? = null
+
     override suspend fun load(): LoadedState =
         lock.withLock {
             val warnings = mutableListOf<String>()
             val skipped = mutableSetOf<String>()
             val state =
                 try {
-                    read(warnings, skipped)
+                    read(warnings, skipped).also { refusal = null }
                 } catch (e: IOException) {
-                    warnings += "Could not read the saved tasks: ${e.message}"
+                    val why = "Could not read the saved tasks, so nothing is saved until Octo restarts: ${e.message}"
+                    warnings += why
+                    refusal = why
                     PersistedState()
                 }
             stored = state
@@ -44,6 +50,7 @@ internal class RoomStateStore(
 
     override suspend fun save(state: PersistedState) {
         lock.withLock {
+            refusal?.let { throw IOException(it) }
             db.write { writeChanges(state) }
             stored = state
         }

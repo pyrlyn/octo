@@ -99,6 +99,19 @@ class NotificationsViewModelTest {
         }
 
     @Test
+    fun settingsHideTheOpenTask() =
+        runTest {
+            val (main, vm) = start()
+            vm.focused(true)
+            main.select(TaskId("a"))
+            main.showSettings(true)
+            runCurrent()
+            put("a", AgentStatus.Idle, unseen = true)
+            settle()
+            assertEquals(listOf("a"), posted.map { it.task.value })
+        }
+
+    @Test
     fun theFlagReachesTheWindow() =
         runTest {
             val catalog = FakeCatalog(core)

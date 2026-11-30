@@ -1,6 +1,9 @@
 package octo.storage
 
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import octo.core.access.Device
@@ -216,6 +219,45 @@ class StorageTest {
             val presets = storage.presets()
             assertTrue(presets.warning!!.startsWith("Could not read the presets"))
             assertFailsWith<ReadOnlyFileException> { presets.change { emptyList() } }
+            storage.close()
+        }
+
+    @Test
+    fun anImportIntoMemoryLeavesTheFilesForTheNextStart() =
+        runTest {
+            val paths = paths()
+            val a = PersistedTask(task("a"), emptyList())
+            JsonStateStore(paths.state).save(state(a))
+            val storage = Storage.inMemory()
+            assertEquals(emptyList(), JsonImport(storage.db, paths, SystemFileSystem, renameFiles = false).run())
+            assertEquals(state(a), storage.state.load().state)
+            assertTrue(SystemFileSystem.exists(paths.state))
+            assertFalse(SystemFileSystem.exists(Path("${paths.state}.imported")))
+            storage.close()
+        }
+
+    @Test
+    fun stateThatCannotBeReadIsNeverOverwritten() =
+        runTest {
+            val storage = Storage.inMemory()
+            val a = PersistedTask(task("a"), listOf(TranscriptEntry.Text(Role.User, "hi")))
+            storage.state.save(state(a))
+            // Room cannot model a damaged database; dropping a table makes the next read fail.
+            storage.db.useWriterConnection { it.execSQL("DROP TABLE transcript_entries") }
+            val loaded = storage.state.load()
+            assertEquals(PersistedState(), loaded.state)
+            assertTrue(
+                loaded.warnings.single().startsWith("Could not read the saved tasks"),
+                loaded.warnings.toString(),
+            )
+            assertFailsWith<IOException> { storage.state.save(PersistedState()) }
+            assertEquals(
+                listOf("a"),
+                storage.db
+                    .state()
+                    .tasks()
+                    .map { it.id },
+            )
             storage.close()
         }
 

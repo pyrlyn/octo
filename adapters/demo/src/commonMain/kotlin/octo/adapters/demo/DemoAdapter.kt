@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.io.IOException
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -117,10 +118,16 @@ private class DemoSession(
         tool: String,
         text: String,
     ) {
-        withContext(Dispatchers.IO) {
-            SystemFileSystem.sink(Path(worktree, DemoAdapter.FILE_NAME), append = true).buffered().use {
-                it.writeString("- $text\n")
+        // The turn runs detached from the caller, so a failure must end it here or it never ends.
+        try {
+            withContext(Dispatchers.IO) {
+                SystemFileSystem.sink(Path(worktree, DemoAdapter.FILE_NAME), append = true).buffered().use {
+                    it.writeString("- $text\n")
+                }
             }
+        } catch (e: IOException) {
+            reply(tool, ToolStatus.Failed, "Could not write ${DemoAdapter.FILE_NAME}: ${e.message}")
+            return
         }
         emit(AgentEvent.PlanUpdated(listOf(PlanEntry("Write ${DemoAdapter.FILE_NAME}", done = true))))
         reply(tool, ToolStatus.Completed, "Added your prompt to ${DemoAdapter.FILE_NAME}.")

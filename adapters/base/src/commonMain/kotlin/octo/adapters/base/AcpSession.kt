@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
@@ -31,11 +30,14 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 
+// One small handler per ACP method and update; splitting them would split one protocol.
+
 /**
  * An Agent Client Protocol v1 client session (schema `schema-v1.26.0`). Octo offers no file system
  * or terminal capabilities, so the agent uses its own tools and asks only for permissions.
  * Subclasses add agent extensions through [onExtensionRequest] and [onExtensionNotification].
  */
+@Suppress("TooManyFunctions")
 open class AcpSession(
     process: RunningProcess,
     context: CoroutineContext,
@@ -45,6 +47,7 @@ open class AcpSession(
     private var sessionId: String? = null
     private var replaying = false
     private var turn: Job? = null
+    private var closing = false
     private val tools = mutableMapOf<String, AgentEvent.ToolCall>()
     private val message = StringBuilder()
     private val thought = StringBuilder()
@@ -57,7 +60,7 @@ open class AcpSession(
 
     override suspend fun initialize(spec: SessionSpec) {
         val id =
-            withTimeout(HANDSHAKE_TIMEOUT_MS) {
+            withReplyTimeout(HANDSHAKE_TIMEOUT_MS, "the handshake") {
                 val init = peer.request("initialize", initializeParams()).obj() ?: JsonObject(emptyMap())
                 val methods = init.array("authMethods").mapNotNull { it.obj()?.string("id") }
                 takesImages = init.obj("agentCapabilities")?.obj("promptCapabilities")?.bool("image") == true
@@ -227,7 +230,13 @@ open class AcpSession(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: JsonRpcException) {
-                        AgentEvent.TurnEnded(StopReason.Error, null, e.message)
+                        // Stopping kills the agent mid-turn, which fails the open prompt; that is the
+                        // stop the user asked for, not a failed turn.
+                        if (lock.withLock { closing }) {
+                            AgentEvent.TurnEnded(StopReason.Cancelled)
+                        } else {
+                            AgentEvent.TurnEnded(StopReason.Error, null, e.message)
+                        }
                     }
                 flush()
                 emit(end)
@@ -254,6 +263,11 @@ open class AcpSession(
         } finally {
             lock.withLock { turn }?.join()
         }
+    }
+
+    override suspend fun close() {
+        lock.withLock { closing = true }
+        super.close()
     }
 
     override suspend fun cancel() {

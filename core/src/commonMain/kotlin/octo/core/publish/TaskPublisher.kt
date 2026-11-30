@@ -47,6 +47,8 @@ class GitTaskPublisher(
         // The worktree is on another machine, where this computer's git and gh cannot reach it.
         check(task.machine == null) { "Publishing a task on a remote machine is not supported yet" }
         val dir = task.worktree
+        // Resolved before anything is committed or pushed, so a git failure here leaves no half publish.
+        val base = pullRequestBase(dir, task.baseRef)
         val commit = commitAll(dir, request.commitMessage)
         git.run(dir, listOf("push", "-u", "origin", task.branch))
         // `--flag=value` keeps a user-typed value that starts with "-" from being read as an option.
@@ -60,7 +62,7 @@ class GitTaskPublisher(
             listOf(
                 "pr",
                 "create",
-                "--base=${task.baseRef}",
+                "--base=$base",
                 "--head=${task.branch}",
                 "--title=${request.title}",
                 "--body=${request.body}",
@@ -68,6 +70,22 @@ class GitTaskPublisher(
         val created = gh.run(dir, create)
         val url = created.lastLine() ?: error("gh pr create printed no pull request URL")
         return PublishResult(commit, url, created = true)
+    }
+
+    /**
+     * The branch on the remote that [baseRef] stands for: a task cut from `origin/main` targets
+     * `main`, which is what `gh` expects. A local branch wins, as it does for git itself, so a local
+     * `team/x` is never cut down to `x`.
+     */
+    private suspend fun pullRequestBase(
+        dir: String,
+        baseRef: String,
+    ): String {
+        val local = "refs/heads/$baseRef"
+        val tracking = "refs/remotes/$baseRef"
+        // A pattern also matches refs below it, so only an exact name counts.
+        val refs = git.run(dir, listOf("for-each-ref", "--format=%(refname)", local, tracking)).lines()
+        return if (local !in refs && tracking in refs) baseRef.substringAfter('/') else baseRef
     }
 
     private suspend fun commitAll(

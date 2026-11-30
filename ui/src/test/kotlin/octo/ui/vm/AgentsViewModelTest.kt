@@ -158,6 +158,7 @@ class AgentsViewModelTest {
     @Test
     fun numbersReadShort() {
         assertEquals(listOf("950", "1k", "12.3k", "1.2M"), listOf(950L, 1_000L, 12_345L, 1_234_567L).map(::tokenCount))
+        assertEquals(listOf("999.9k", "1M", "1M"), listOf(999_949L, 999_950L, 999_999L).map(::tokenCount))
         assertEquals("1.5 GB", memoryLabel(1_610_612_736L))
         assertEquals("? / 128k", contextLabel(SessionStats(contextWindow = 128_000)))
         assertEquals("3.1k", contextLabel(SessionStats(contextUsed = 3_100)))

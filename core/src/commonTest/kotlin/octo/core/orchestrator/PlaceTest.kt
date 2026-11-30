@@ -14,6 +14,8 @@ import octo.core.task.TaskPlace
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaceTest {
@@ -73,6 +75,29 @@ class PlaceTest {
             testScheduler.runCurrent()
             assertEquals(TaskPlace.Snoozed::class, s.place(id)::class)
             testScheduler.advanceTimeBy(1_000)
+            testScheduler.runCurrent()
+            assertEquals(TaskPlace.Active, s.place(id))
+        }
+
+    @Test
+    fun aTimedSnoozeEndsEvenWhenTheClockIsSetBack() =
+        runTest {
+            var offset = 0L
+            val clock =
+                object : Clock {
+                    override fun now() = Instant.fromEpochMilliseconds(testScheduler.currentTime + offset)
+                }
+            val s = setup(clock = clock)
+            val id = s.core.createTask(newTask)
+            testScheduler.runCurrent()
+            s.core.setPlace(id, TaskPlace.Snoozed(untilMs = testScheduler.currentTime + 60_000))
+            testScheduler.runCurrent()
+
+            offset = -10_000
+            testScheduler.advanceTimeBy(60_000)
+            testScheduler.runCurrent()
+            assertEquals(TaskPlace.Snoozed::class, s.place(id)::class)
+            testScheduler.advanceTimeBy(10_000)
             testScheduler.runCurrent()
             assertEquals(TaskPlace.Active, s.place(id))
         }

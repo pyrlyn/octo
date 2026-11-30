@@ -215,7 +215,7 @@ class TaskWaitCommand(
             ?: throw CliktError("Octo has no task $id")
 
     private companion object {
-        val BUSY = setOf(AgentStatus.Starting, AgentStatus.Working)
+        val BUSY = setOf(AgentStatus.Queued, AgentStatus.Starting, AgentStatus.Working)
         const val POLL_MS = 1_000L
         const val MILLIS = 1_000
         const val BLOCKED = 2

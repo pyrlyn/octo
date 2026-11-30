@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 import octo.core.agent.AdapterRegistry
 import octo.core.agent.AgentEvent
 import octo.core.agent.AgentId
@@ -20,6 +21,7 @@ import octo.core.agent.VendorTerms
 import octo.core.flags.FeatureFlags
 import octo.core.io.AtomicFile
 import octo.core.status.AgentStatus
+import octo.core.task.NewAttachment
 import octo.core.task.NewTask
 import octo.core.task.PendingRequest
 import octo.core.task.QueuedPrompt
@@ -375,6 +377,23 @@ class OrchestratorTest {
         }
 
     @Test
+    fun aWorktreeThatFailsToGoKeepsTheTaskWithItsCheckpointsAndFiles() =
+        runTest {
+            val s = setup(checkpoints = true)
+            val id = s.core.createTask(newTask.copy(prompt = null))
+            testScheduler.runCurrent()
+            s.core.sendPrompt(id, "Look", listOf(NewAttachment("a.txt", "text/plain", byteArrayOf(1))))
+            val refs = s.workspace.refs.toMap()
+            assertTrue(refs.isNotEmpty())
+            s.workspace.failRemove = true
+
+            assertFailsWith<IllegalStateException> { s.core.removeTask(id, deleteWorktree = true, force = true) }
+            assertEquals(refs, s.workspace.refs)
+            assertTrue(SystemFileSystem.exists(Path(s.home, "attachments", id.value)))
+            assertTrue(s.core.state.value[id] != null)
+        }
+
+    @Test
     fun stateSurvivesARestartWithEveryTaskStopped() =
         runTest {
             val home = tempDir("octo-core")
@@ -444,6 +463,11 @@ class OrchestratorTest {
                     .filterIsInstance<TranscriptEntry.Text>()
                     .map { it.text },
             )
+
+            // Ids are never reused, so an edit for a message that went out misses the next one.
+            s.core.sendPrompt(id, "Fourth")
+            assertEquals(listOf(QueuedPrompt(3, "Fourth")), queue(s, id))
+            assertFailsWith<IllegalStateException> { s.core.editQueued(id, 1, "stale") }
         }
 
     @Test

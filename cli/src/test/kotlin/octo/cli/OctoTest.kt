@@ -190,6 +190,10 @@ class OctoTest {
         assertEquals(0, done.statusCode)
         assertEquals("t9\tIdle\n", done.stdout)
 
+        // A task waiting for a free slot has not ended.
+        status(AgentStatus.Queued)
+        assertEquals(0, octo("task wait t9") { status(AgentStatus.Idle) }.statusCode)
+
         status(AgentStatus.Working)
         assertEquals(2, octo("task wait t9") { status(AgentStatus.Blocked) }.statusCode)
         status(AgentStatus.Working)

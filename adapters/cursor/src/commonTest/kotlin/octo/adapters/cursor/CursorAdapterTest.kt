@@ -23,6 +23,7 @@ import octo.testing.FakeProcess
 import octo.testing.FakeProcessLauncher
 import octo.testing.readFixture
 import octo.testing.replay
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -208,6 +209,47 @@ class CursorAdapterTest {
             val all = events.drain()
             assertFalse(all.any { it is AgentEvent.MessageDelta || it is AgentEvent.Message })
             assertEquals(AgentEvent.Exited(1), all.last())
+        }
+
+    @Test
+    fun aSingleSelectAnswerIsOneWholeLabel() =
+        runTest {
+            val (adapter, _) = fixture("single-select.transcript")
+            val session = adapter.start(SessionSpec("/repo"))
+            val events = Events(backgroundScope, session)
+            session.prompt("Go")
+            val ask = events.next<AgentEvent.QuestionAsked>()
+            assertFalse(ask.questions.single().multiSelect)
+            session.respond(ask.id, RequestResponse.Answers(mapOf("go" to "Yes, continue")))
+            assertEquals(StopReason.EndTurn, events.next<AgentEvent.TurnEnded>().stopReason)
+        }
+
+    @Test
+    fun stoppingMidTurnIsNotAFailedTurn() =
+        runTest {
+            val (adapter, _) =
+                adapter {
+                    replay(readFixture("src/commonTest/fixtures/busy.transcript"))
+                    readLine()
+                }
+            val session = adapter.start(SessionSpec("/repo"))
+            val events = Events(backgroundScope, session)
+            session.prompt("Work")
+            events.next<AgentEvent.MessageDelta>()
+            session.close()
+            val all = events.drain()
+            assertEquals(StopReason.Cancelled, all.filterIsInstance<AgentEvent.TurnEnded>().single().stopReason)
+            assertTrue(all.last() is AgentEvent.Exited)
+        }
+
+    @Test
+    fun aSilentHandshakeFailsInsteadOfCancelling() =
+        runTest {
+            val (adapter, launcher) = adapter { while (true) readLine() ?: break }
+            val failure = runCatching { adapter.start(SessionSpec("/repo")) }.exceptionOrNull()
+            // The core rethrows a cancellation as its own, which would leave the task starting forever.
+            assertTrue(failure is IllegalStateException && failure !is CancellationException, "$failure")
+            assertTrue(launcher.processes.single().killed)
         }
 
     @Test

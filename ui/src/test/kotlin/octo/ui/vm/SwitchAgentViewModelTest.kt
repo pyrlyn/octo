@@ -1,10 +1,12 @@
 package octo.ui.vm
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import octo.core.agent.AgentId
 import octo.core.agent.MODEL_OPTION
 import octo.core.agent.VendorTerms
+import octo.core.orchestrator.OctoCore
 import octo.core.status.AgentStatus
 import octo.core.task.TaskId
 import octo.core.task.TaskView
@@ -107,6 +109,34 @@ class SwitchAgentViewModelTest {
             busy.switch()
             testScheduler.runCurrent()
             assertEquals("switch claude", core.calls.last(), "a busy agent is not asked")
+        }
+
+    @Test
+    fun closingTheDialogDoesNotCutASwitchShort() =
+        runTest {
+            put()
+            val gate = CompletableDeferred<Unit>()
+            val slow =
+                object : OctoCore by core {
+                    override suspend fun switchAgent(
+                        taskId: TaskId,
+                        agent: AgentId,
+                        model: String?,
+                        summary: Boolean,
+                    ) {
+                        gate.await()
+                        core.switchAgent(taskId, agent, model, summary)
+                    }
+                }
+            val vm = SwitchAgentViewModel(slow, FakeCatalog(core), id, backgroundScope)
+            testScheduler.runCurrent()
+            vm.editModel("large")
+            vm.switch()
+            testScheduler.runCurrent()
+            vm.close()
+            gate.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(listOf("switch demo large"), core.calls)
         }
 
     @Test
