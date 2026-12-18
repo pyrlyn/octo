@@ -1,5 +1,8 @@
 package octo.core.git
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import octo.core.paths.HostOs
 import octo.core.paths.currentHostOs
@@ -122,6 +125,28 @@ class GitWorkspaceTest {
             val clean = File(root, "worktrees/repo/clean")
             workspace.forkWorktree(repo.path, repo.path, clean.path, "octo/clean")
             assertFalse(workspace.isDirty(clean.path))
+        }
+
+    @Test
+    fun forksOfOneWorktreeAtTheSameTimeEachGetItsChanges() =
+        runBlocking {
+            val repo = repo()
+            val source = File(root, "worktrees/repo/task-1")
+            workspace.createWorktree(repo.path, source.path, "octo/task-1", "main")
+            // Many files, so building the shared index takes long enough for the forks to overlap.
+            for (i in 1..300) File(source, "f$i.txt").writeText("changed $i\n")
+            File(source, "untracked.txt").writeText("fresh\n")
+            val forks = (1..6).map { File(root, "worktrees/repo/fork-$it") }
+            forks
+                .mapIndexed { i, fork ->
+                    async(Dispatchers.Default) {
+                        workspace.forkWorktree(repo.path, source.path, fork.path, "octo/fork-$i")
+                    }
+                }.awaitAll()
+            for (fork in forks) {
+                assertEquals("changed 300\n", File(fork, "f300.txt").readText(), fork.name)
+                assertEquals("fresh\n", File(fork, "untracked.txt").readText(), fork.name)
+            }
         }
 
     @Test

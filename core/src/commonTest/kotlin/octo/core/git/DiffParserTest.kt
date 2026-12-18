@@ -99,4 +99,21 @@ class DiffParserTest {
         val truncated = DiffParser.parse("diff --git a/x b/x\n@@ -1,5 +1,5 @@\n-only")
         assertEquals(1, truncated.single().deletions)
     }
+
+    @Test
+    fun skipsHunksWhoseNumbersDoNotFitAnInt() {
+        val huge = "99999999999999999999"
+        val headers =
+            listOf("@@ -$huge +1 @@", "@@ -1 +$huge @@", "@@ -1,$huge +1 @@", "@@ -1 +1,$huge @@")
+        for (header in headers) {
+            val files = DiffParser.parse("diff --git a/x b/x\n$header\n-only\n+new\n")
+            assertEquals("x", files.single().path, header)
+            assertEquals(emptyList(), files.single().hunks, header)
+        }
+        // The files around it are still read.
+        val text = "diff --git a/x b/x\n@@ -$huge +1 @@\ndiff --git a/y b/y\n@@ -1 +1 @@\n-a\n+b\n"
+        val next = DiffParser.parse(text)
+        assertEquals(listOf("x", "y"), next.map { it.path })
+        assertEquals(1 to 1, next[1].additions to next[1].deletions)
+    }
 }
