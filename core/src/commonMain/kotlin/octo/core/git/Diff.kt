@@ -238,17 +238,34 @@ private class HunkBuilder(
     fun build() = Hunk(oldStart, oldCount, newStart, newCount, section, lines.toList())
 
     companion object {
+        private const val OLD_START = 1
+        private const val OLD_COUNT = 2
+        private const val NEW_START = 3
+        private const val NEW_COUNT = 4
+        private const val SECTION = 5
         private val HEADER = Regex("""^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$""")
 
         fun parse(line: String): HunkBuilder? =
             HEADER.find(line)?.groupValues?.let { g ->
-                HunkBuilder(
-                    oldStart = g[1].toInt(),
-                    oldCount = g[2].toIntOrNull() ?: 1,
-                    newStart = g[3].toInt(),
-                    newCount = g[4].toIntOrNull() ?: 1,
-                    section = g[5],
-                )
+                // Numbers too large for an Int are skipped, never thrown on.
+                val one = "1"
+                val counts =
+                    listOf(
+                        g[OLD_START],
+                        g[OLD_COUNT].ifEmpty { one },
+                        g[NEW_START],
+                        g[NEW_COUNT].ifEmpty { one },
+                    )
+                val numbers = counts.mapNotNull { it.toIntOrNull() }
+                numbers.takeIf { it.size == counts.size }?.let {
+                    HunkBuilder(
+                        oldStart = it[OLD_START - 1],
+                        oldCount = it[OLD_COUNT - 1],
+                        newStart = it[NEW_START - 1],
+                        newCount = it[NEW_COUNT - 1],
+                        section = g[SECTION],
+                    )
+                }
             }
     }
 }

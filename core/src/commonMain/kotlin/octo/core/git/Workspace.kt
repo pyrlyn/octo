@@ -1,5 +1,7 @@
 package octo.core.git
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.io.files.Path
 import octo.core.process.ProcessResult
 import octo.core.process.ProcessSpec
@@ -215,9 +217,11 @@ class GitWorkspace(
         ref: String,
     ) {
         val target = git.run(worktree, listOf("rev-parse", "--verify", "$ref^{tree}")).trim()
-        val env = mapOf("GIT_INDEX_FILE" to indexPath(worktree, CHECKPOINT_INDEX))
-        val current = filesTree(worktree, CHECKPOINT_INDEX)
-        git.run(worktree, listOf("read-tree", "-m", "-u", current, target), env = env)
+        // Held across both steps, so a checkpoint recorded in between cannot rewrite the index.
+        withIndex(worktree, CHECKPOINT_INDEX) { env ->
+            val current = buildTree(worktree, env)
+            git.run(worktree, listOf("read-tree", "-m", "-u", current, target), env = env)
+        }
     }
 
     override suspend fun deleteRefs(
@@ -233,18 +237,40 @@ class GitWorkspace(
         git.run(repo, listOf("update-ref", "--stdin"), stdin = refs.joinToString("\n") { "delete $it" })
     }
 
-    /** The tree of [dir]'s files as they are, tracked and untracked, built in the separate [index]. */
+    /**
+     * The tree of [dir]'s files as they are, tracked and untracked, built in the separate [index].
+     * Operations on one index take turns: two forks of one source at once would otherwise share its
+     * lock file and fail, or read each other's half-built index.
+     */
     private suspend fun filesTree(
         dir: String,
         index: String,
+    ): String = withIndex(dir, index) { env -> buildTree(dir, env) }
+
+    /** Runs [block] with [index] of [dir] as GIT_INDEX_FILE, one operation at a time. */
+    private suspend fun <T> withIndex(
+        dir: String,
+        index: String,
+        block: suspend (Map<String, String>) -> T,
+    ): T {
+        val path = indexPath(dir, index)
+        val lock = indexLocks.withLock { indexLocksByPath.getOrPut(path) { Mutex() } }
+        return lock.withLock { block(mapOf("GIT_INDEX_FILE" to path)) }
+    }
+
+    private suspend fun buildTree(
+        dir: String,
+        env: Map<String, String>,
     ): String {
-        val env = mapOf("GIT_INDEX_FILE" to indexPath(dir, index))
         git.run(dir, listOf("read-tree", "HEAD"), env = env)
         git.run(dir, listOf("add", "--all"), env = env)
         // Fresh entries carry no stat data, which read-tree -u would take as changed files.
         git.run(dir, listOf("update-index", "-q", "--refresh"), okCodes = setOf(0, 1), env = env)
         return git.run(dir, listOf("write-tree"), env = env).trim()
     }
+
+    private val indexLocks = Mutex()
+    private val indexLocksByPath = mutableMapOf<String, Mutex>()
 
     private suspend fun indexPath(
         dir: String,
