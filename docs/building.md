@@ -1,3 +1,10 @@
+---
+title: Building and running
+tags:
+  - octo
+  - guide
+---
+
 # Building and running
 
 Needs JDK 25 (JDK 21 too, for pyrlyn-wasm) and two shared builds in the workspace's `packages/`

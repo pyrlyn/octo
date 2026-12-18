@@ -27,6 +27,7 @@ To try Octo without installing an agent, turn on the demo agent in `config.json`
 
 ## Documentation
 
+- [Documentation home](docs/Home.md): the map of every note; `docs/` is an Obsidian vault.
 - [Building and running](docs/building.md): JDK, shared builds, Gradle tasks, Hot Reload, IDE setup.
 - [Using Octo](docs/using-octo.md): agents, queued messages, permission modes, worktree setup.
 - [Configuration](docs/configuration.md): every `config.json` key and feature flag.
