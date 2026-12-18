@@ -1,3 +1,10 @@
+---
+title: Remote access API and the octo CLI
+tags:
+  - octo
+  - guide
+---
+
 # Remote access API and the `octo` CLI
 
 ## The API
