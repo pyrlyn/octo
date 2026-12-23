@@ -4,7 +4,7 @@
 
 @file:Repository("https://bindings.krzeminski.it")
 @file:DependsOn("actions:checkout:v7.0.1")
-@file:DependsOn("actions:setup-java:v6.1.0")
+@file:DependsOn("actions:setup-java:v6.3.0")
 @file:DependsOn("gradle:actions__setup-gradle:v6.5.0")
 @file:DependsOn("actions:upload-artifact:v7")
 

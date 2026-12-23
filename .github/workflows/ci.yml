@@ -45,7 +45,7 @@ jobs:
         ref: 'cc286918bf40a71aa09dd5cfcf6497fc173d36de'
         path: 'packages'
     - id: 'step-2'
-      uses: 'actions/setup-java@v6.1.0'
+      uses: 'actions/setup-java@v6.3.0'
       with:
         java-version: '25'
         distribution: 'temurin'
@@ -79,7 +79,7 @@ jobs:
         ref: 'cc286918bf40a71aa09dd5cfcf6497fc173d36de'
         path: 'packages'
     - id: 'step-2'
-      uses: 'actions/setup-java@v6.1.0'
+      uses: 'actions/setup-java@v6.3.0'
       with:
         java-version: '25'
         distribution: 'temurin'
@@ -120,7 +120,7 @@ jobs:
         ref: 'cc286918bf40a71aa09dd5cfcf6497fc173d36de'
         path: 'packages'
     - id: 'step-2'
-      uses: 'actions/setup-java@v6.1.0'
+      uses: 'actions/setup-java@v6.3.0'
       with:
         java-version: '25'
         distribution: 'temurin'
