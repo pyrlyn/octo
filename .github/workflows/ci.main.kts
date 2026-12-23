@@ -5,7 +5,7 @@
 @file:Repository("https://bindings.krzeminski.it")
 @file:DependsOn("actions:checkout:v7.0.1")
 @file:DependsOn("actions:setup-java:v6.1.0")
-@file:DependsOn("gradle:actions__setup-gradle:v6.4.0")
+@file:DependsOn("gradle:actions__setup-gradle:v6.5.0")
 @file:DependsOn("actions:upload-artifact:v7")
 
 import io.github.typesafegithub.workflows.actions.actions.Checkout
