@@ -123,6 +123,11 @@ class RemoteAttachmentStore(
 
 private val TASK_FOLDER = Regex("[A-Za-z0-9_-]+")
 private val NOT_SAFE = Regex("[^A-Za-z0-9._-]+")
+
+// The stores refuse every path with ".." in it, so a name keeping two dots in a row could be saved but never read
+// back or deleted.
+private val DOT_RUN = Regex("\\.{2,}")
+
 private const val NAME_LENGTH = 80
 private const val PREFIX_LENGTH = 8
 private const val HEX = 16
@@ -143,6 +148,7 @@ internal fun fileName(name: String): String {
             .substringAfterLast('/')
             .substringAfterLast('\\')
             .replace(NOT_SAFE, "_")
+            .replace(DOT_RUN, ".")
             .trimStart('.', '-')
             .takeLast(NAME_LENGTH)
             .ifEmpty { "file" }
