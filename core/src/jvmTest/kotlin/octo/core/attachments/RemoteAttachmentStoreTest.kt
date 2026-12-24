@@ -36,6 +36,25 @@ class RemoteAttachmentStoreTest {
         }
 
     @Test
+    fun aNameWithDotsInARowIsSavedSoItCanBeReadAndDeleted() =
+        runBlocking {
+            if (windows) return@runBlocking
+            val bytes = "notes".encodeToByteArray()
+
+            val path = store.save(task, "notes..v2...txt", bytes)
+            assertTrue(path.endsWith("-notes.v2.txt"), path)
+            assertContentEquals(bytes, store.read(path))
+            store.delete(listOf(path))
+            assertFalse(exists(path))
+
+            val local = LocalAttachmentStore(Path(root))
+            val saved = local.save(task, "shot..png", bytes)
+            assertContentEquals(bytes, local.read(saved))
+            local.delete(listOf(saved))
+            assertFalse(exists(saved))
+        }
+
+    @Test
     fun deletesOnlyItsOwnFiles() =
         runBlocking {
             if (windows) return@runBlocking
