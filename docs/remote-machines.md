@@ -1,3 +1,10 @@
+---
+title: Remote machines
+tags:
+  - octo
+  - guide
+---
+
 # Remote machines
 
 ## Running tasks over SSH

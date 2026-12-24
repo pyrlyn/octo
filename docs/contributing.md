@@ -1,6 +1,13 @@
+---
+title: Contributing
+tags:
+  - octo
+  - guide
+---
+
 # Contributing
 
-Code, docs, comments, commits and PR text are in English. See [AGENTS.md](../AGENTS.md) for the project rules and [building.md](building.md) for the toolchain.
+Code, docs, comments, commits and PR text are in English. See [AGENTS.md](../AGENTS.md) for the project rules and [[building]] for the toolchain.
 
 ## Checks
 

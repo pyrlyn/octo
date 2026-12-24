@@ -1,6 +1,13 @@
+---
+title: Octo architecture
+tags:
+  - octo
+  - architecture
+---
+
 # Octo — architecture
 
-Phase 2 of the brief. It builds on [`research.md`](research.md) and on the creator's decisions in
+Phase 2 of the brief. It builds on [[research]] and on the creator's decisions in
 [`plan/README.md`](../plan/README.md): Compose Desktop (JVM) UI over a Kotlin Multiplatform core;
 the agent CLI the user installed, run under the user's own login; ACP plus native protocols.
 

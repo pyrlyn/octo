@@ -1,3 +1,10 @@
+---
+title: Plugins
+tags:
+  - octo
+  - reference
+---
+
 # Plugins
 
 With `"plugins": true` in `config.json`, Octo loads every `*.wasm` file in the `plugins` folder

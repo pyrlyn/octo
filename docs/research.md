@@ -1,3 +1,10 @@
+---
+title: Octo Phase 1 research
+tags:
+  - octo
+  - research
+---
+
 # Octo — Phase 1 research
 
 Research for Octo, a Kotlin desktop orchestrator for CLI coding agents. All facts were checked on

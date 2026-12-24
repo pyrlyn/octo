@@ -1,6 +1,13 @@
+---
+title: Using Octo
+tags:
+  - octo
+  - guide
+---
+
 # Using Octo
 
-Settings live in `config.json` in the Octo home; see [configuration.md](configuration.md).
+Settings live in `config.json` in the Octo home; see [[configuration]].
 
 ## Agents
 
