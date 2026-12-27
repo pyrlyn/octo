@@ -21,13 +21,12 @@ for review. Drafts and later pushes start nothing: comment `/ci` or `run ci` on 
 run it for the last commit. ktlint and detekt run first, then the Linux jobs, then Windows; a failed
 job stops the rest.
 
-The CI workflows are written in Kotlin with
-[github-workflows-kt](https://github.com/typesafegithub/github-workflows-kt), except `ci-command.yml`,
-which listens for the `/ci` comment: each
-`.github/workflows/<name>.main.kts` generates the YAML next to it, which GitHub runs. Edit the
-script, never the YAML, then regenerate and commit both; CI fails when they differ. It needs the
-Kotlin command-line compiler (`kotlin`) and a JDK:
+The CI workflows are written in [CUE](https://cuelang.org) in `ci/cue/`, on top of the rules that every
+Pyrlyn repository shares ([pyrlyn/ci](https://github.com/pyrlyn/ci)). `.github/workflows/*.yml` is
+generated and is what GitHub runs. Edit the CUE, never the YAML, then regenerate and commit both; CI
+fails when they differ. It needs `git`, `python3` and mise (or the pinned `cue`):
 
 ```bash
-.github/workflows/ci.main.kts
+bash ci/cue/gen.sh         # write the YAML
+bash ci/cue/gen.sh update  # move to the newest shared rules, then write the YAML
 ```
