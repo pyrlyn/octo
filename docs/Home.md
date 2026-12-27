@@ -49,3 +49,7 @@ These stay plain Markdown outside the vault's conventions:
 - [roadmap.md](../roadmap.md): approved work not yet in `plan/`.
 - [ideas.md](../ideas.md): ideas not approved yet.
 - [brand/README.md](../brand/README.md): the logo files and how to use them.
+
+## Review notes
+
+- [[2026-12-27-review-notes|Review notes (Dec 27)]]: remarks from the review of Dec 27, 2026.
