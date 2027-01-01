@@ -20,6 +20,7 @@ Every key is optional.
 | `triggers` | Scheduled and webhook tasks. Needs `triggers`. | [[features#Triggers]] |
 | `maxRunningAgents` | Agents allowed at once on this computer. Needs `queue`. | [[features#Agent queue]] |
 | `compactIdleMinTokens` | Context size from which idle Claude conversations are compacted (200K by default; 0 compacts all). Needs `compact-idle`. | [[features#Compacting idle conversations]] |
+| `handoffFallbacks` | Agents that take a task over when its agent hits a usage limit, in order: `[{ "agent": "codex", "model": "gpt-5" }, { "agent": "cursor" }]`; `model` is optional. Needs `handoff`. | [[features#Going on after a usage limit]] |
 | `maxChildTasks` | Child tasks, forks included, one task may have (default 10); 0 turns the messaging `create_task` tool off. | [[features#Agent messaging]] |
 | `notifications` | Turns single notification events off, such as `{ "done": false }`. Needs `notifications`. | [[features#Notifications]] |
 | `appearance` | `theme` (`System`, `Light`, `Dark`), `transparency` (`Glass`, `Opaque`) and `density` (`Compact`, `Normal`, `Comfortable`). | |

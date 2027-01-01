@@ -19,14 +19,28 @@ internal class PromptQueues(
     ) {
         val queue = queue(id)
         check(queue.size < limit) { "Task '${id.value}' already has $limit messages waiting" }
-        state.update { s ->
-            s.change(id) { view ->
-                val task = view.task
-                // The queue's own ids count too, for a state file saved before the counter existed.
-                val next = maxOf(task.lastQueuedId, task.queue.maxOfOrNull { it.id } ?: 0) + 1
-                val queued = task.queue + QueuedPrompt(next, text, attachments)
-                view.copy(task = task.copy(queue = queued, lastQueuedId = next))
-            }
+        insert(id, text, attachments) { queue, prompt -> queue + prompt }
+    }
+
+    /** Puts a prompt in front of all others, over the limit too: the agent had already taken it once. */
+    fun addFirst(
+        id: TaskId,
+        text: String,
+        attachments: List<Attachment>,
+    ) = insert(id, text, attachments) { queue, prompt -> listOf(prompt) + queue }
+
+    private fun insert(
+        id: TaskId,
+        text: String,
+        attachments: List<Attachment>,
+        place: (List<QueuedPrompt>, QueuedPrompt) -> List<QueuedPrompt>,
+    ) = state.update { s ->
+        s.change(id) { view ->
+            val task = view.task
+            // The queue's own ids count too, for a state file saved before the counter existed.
+            val next = maxOf(task.lastQueuedId, task.queue.maxOfOrNull { it.id } ?: 0) + 1
+            val queued = place(task.queue, QueuedPrompt(next, text, attachments))
+            view.copy(task = task.copy(queue = queued, lastQueuedId = next))
         }
     }
 

@@ -1,5 +1,6 @@
 package octo.core.compare
 
+import kotlinx.serialization.Serializable
 import octo.core.agent.AgentId
 import octo.core.agent.MODEL_OPTION
 import octo.core.orchestrator.OctoCore
@@ -10,6 +11,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 
 /** One agent, on its default model when [model] is null. */
+@Serializable
 data class AgentPick(
     val agent: AgentId,
     val model: String? = null,

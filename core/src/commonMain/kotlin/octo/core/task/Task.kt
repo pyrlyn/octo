@@ -8,6 +8,7 @@ import octo.core.agent.PermissionMode
 import octo.core.agent.PermissionOption
 import octo.core.agent.Question
 import octo.core.agent.SessionStats
+import octo.core.compare.AgentPick
 import octo.core.status.AgentStatus
 import kotlin.jvm.JvmInline
 
@@ -83,6 +84,11 @@ data class Task(
      * that has gone out cannot land on a newer one. 0 in state files from before it.
      */
     val lastQueuedId: Int = 0,
+    /**
+     * Who takes the task over when its agent hits a usage limit, in this order; null for the list
+     * in `config.json`, empty for nobody. Only used while the `handoff` flag is on.
+     */
+    val handoffFallbacks: List<AgentPick>? = null,
 )
 
 /** The worktree's files at one moment, kept as a commit on [ref] in the task's repository. */

@@ -108,6 +108,18 @@ internal class TaskAttachments(
         if (attachments.isNotEmpty()) quietly { store(task)?.delete(attachments.map { it.path }) }
     }
 
+    /**
+     * Deletes the files of a queued prompt the user removed, except those a message still shows: a
+     * request that a usage limit put back in the queue shares its files with the message it came from.
+     */
+    suspend fun dropUnsent(
+        task: Task,
+        attachments: List<Attachment>,
+    ) {
+        val shown = transcripts.value[task.id].orEmpty().flatMap { it.attachments }
+        drop(task, attachments - shown.toSet())
+    }
+
     suspend fun dropAll(task: Task) {
         quietly { store(task)?.deleteAll(task.id) }
     }

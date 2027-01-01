@@ -21,6 +21,7 @@ import octo.core.agent.PromptImage
 import octo.core.agent.RequestResponse
 import octo.core.agent.SessionSpec
 import octo.core.agent.VendorTerms
+import octo.core.compare.AgentPick
 import octo.core.flags.FeatureFlags
 import octo.core.git.GitRemote
 import octo.core.git.RefTransfer
@@ -138,7 +139,9 @@ internal class FakeAdapter(
     /** Runs as each session starts, before it exists. */
     var beforeStart: () -> Unit = {}
 
-    override suspend fun probe() = AgentProbe("/bin/fake", "1", "1", AuthState.Unknown)
+    var installed = true
+
+    override suspend fun probe() = AgentProbe("/bin/fake".takeIf { installed }, "1", "1", AuthState.Unknown)
 
     override suspend fun start(spec: SessionSpec): AgentSession {
         if (failStart) error("fake is not installed")
@@ -317,6 +320,7 @@ internal suspend fun TestScope.setup(
     checkpoints: Boolean = false,
     agentLimits: Map<String?, Int> = emptyMap(),
     compactIdle: Long? = null,
+    handoffFallbacks: List<AgentPick>? = null,
 ): Setup {
     val core =
         Orchestrator.open(
@@ -336,6 +340,7 @@ internal suspend fun TestScope.setup(
             checkpoints = checkpoints,
             agentLimits = agentLimits,
             compactIdle = compactIdle,
+            handoffFallbacks = handoffFallbacks,
         )
     return Setup(core, adapter, workspace, home)
 }

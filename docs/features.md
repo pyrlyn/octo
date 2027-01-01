@@ -41,6 +41,21 @@ With "Ask for a summary first", on by default while the agent is idle, the agent
 writes a short summary for the next one; if it is busy, asks for permission or takes over two
 minutes, the handoff goes on with the transcript alone.
 
+### Going on after a usage limit
+
+With `handoff` on, `handoffFallbacks` lists the agents that may take over when a task's agent hits
+its usage limit, in order of preference, each with an optional model:
+
+```json
+{ "flags": { "handoff": true }, "handoffFallbacks": [{ "agent": "codex" }, { "agent": "cursor" }] }
+```
+
+When the limit cuts a turn short, Octo switches the task to the first agent in the list that is
+installed on the task's machine, has its vendor terms accepted, and has not hit a limit of its
+own since Octo started (one whose limit has lifted counts again). Your request goes out to it once
+more, files included, with the conversation so far. The transcript says who took over. When no
+agent in the list can, or the list is empty, as by default, the task waits for the limit to lift.
+
 ## Forking a task
 
 `"fork": true` adds Fork to each task: a new task on a new branch that starts from the task's
@@ -83,7 +98,8 @@ days or all time. Claude Code and Codex are counted from their own local session
 (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `$CODEX_HOME` or `~/.codex`), so work outside Octo counts
 too; other agents are counted from what Octo saw in its own runs. Octo reads only token counts,
 never credentials. When an agent hits its usage limit the task says "Limited until HH:MM" and
-offers Resume, which sends "Continue"; Octo never resumes on its own. The task screen also gets a
+offers Resume, which sends "Continue". Octo never resumes the limited agent on its own, but it can
+[[#Going on after a usage limit|hand the task to another one]]. The task screen also gets a
 Context button: how full the agent's context window is, and how its latest request splits into
 cache read, cache write, input and output, as far as the agent reports it.
 

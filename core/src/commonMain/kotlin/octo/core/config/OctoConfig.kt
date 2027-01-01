@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import octo.core.agent.PermissionMode
+import octo.core.compare.AgentPick
 import octo.core.flags.FeatureFlags
 import octo.core.notify.NotificationConfig
 import octo.core.remote.SshProcessLauncher
@@ -38,6 +39,11 @@ data class OctoConfig(
      * messaging server cannot run away; 0 turns its `create_task` tool off.
      */
     val maxChildTasks: Int = DEFAULT_MAX_CHILD_TASKS,
+    /**
+     * Agents that take a task over, in this order, when its agent hits a usage limit; a task may
+     * have its own list. Used only with the `handoff` flag on; empty waits for the limit to lift.
+     */
+    val handoffFallbacks: List<AgentPick> = emptyList(),
     /** Used only with the `notifications` flag on. */
     val notifications: NotificationConfig = NotificationConfig(),
     val appearance: AppearanceConfig = AppearanceConfig(),

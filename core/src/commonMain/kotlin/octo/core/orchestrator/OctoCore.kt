@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import octo.core.agent.AgentId
 import octo.core.agent.PermissionMode
 import octo.core.agent.RequestResponse
+import octo.core.compare.AgentPick
 import octo.core.git.TaskDiff
 import octo.core.process.ProcessUsage
 import octo.core.task.Layout
@@ -94,6 +95,15 @@ interface OctoCore {
         agent: AgentId,
         model: String?,
         summary: Boolean = false,
+    )
+
+    /**
+     * Sets who takes the task over when its agent hits a usage limit, in order of preference;
+     * null goes back to `handoffFallbacks` in `config.json`, and an empty list turns it off.
+     */
+    suspend fun setHandoffFallbacks(
+        taskId: TaskId,
+        fallbacks: List<AgentPick>?,
     )
 
     /**
