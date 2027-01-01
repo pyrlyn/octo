@@ -37,6 +37,7 @@ the vault: every note under `docs/` is linked from here.
 
 - [[contributing]]: checks, formatting and the CI workflows.
 - [[building]]: the toolchain and the commands.
+- [[remaining-work]]: what is left to do, by priority, with links to the task cards.
 
 ## Root files
 
