@@ -21,6 +21,8 @@ data class Comparison(
     val tasks: List<TaskId>,
     /** Each pick that did not start, with why. */
     val failures: List<Pair<AgentPick, String>>,
+    /** Pass it to [compare] again to add the picks that failed to the same group. */
+    val groupId: String,
 )
 
 /**
@@ -59,7 +61,7 @@ suspend fun OctoCore.compare(
             failures += pick to (e.message ?: "It did not start")
         }
     }
-    return Comparison(tasks, failures)
+    return Comparison(tasks, failures, groupId)
 }
 
 private const val GROUP_ID_RADIX = 36

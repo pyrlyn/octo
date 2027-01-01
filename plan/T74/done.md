@@ -45,10 +45,11 @@ took 9-11 s each on a fresh HOME and timed the test out under load.
 Left open:
 
 - Concurrent forks share one `octo-fork-index`.
-- Codex's per-turn `Usage.inputTokens` still counts cached tokens.
-- A comparison retry with one failed pick is blocked, as creating needs two picks.
 - The `AgentMessaging` handover race and the in-memory `Storage.open` wiring have no
   deterministic test.
+
+Fixed later: Codex's per-turn `Usage.inputTokens` no longer counts cached tokens, and a comparison
+retry needs only the picks that failed.
 
 Checked: `./gradlew check` green locally against `pyrlyn/packages` at the commit CI pins.
 Regression tests cover each fix outside composables.

@@ -15,8 +15,12 @@ Remarks from a review of `main` on 2026-12-27, centred on the core: attachments 
 
 Suggestion: check the middle segment with the same `TASK_FOLDER` pattern that `folder()` uses, and the last one against the `fileName()` shape (8 hex digits, a dash, safe characters).
 
+Done as suggested.
+
 ## `baseRef` is passed to git without an end-of-options marker
 
 `GitWorkspace.createWorktree` ([Workspace.kt](../../core/src/commonMain/kotlin/octo/core/git/Workspace.kt) line 150) passes `branch`, `path` and `baseRef` as positional arguments to `git worktree add`. `baseRef` comes from the window or from a paired device's `POST /tasks`; a value starting with `-` is read by git as an option instead of a ref, which gives a confusing error or a different worktree than asked for.
 
 Suggestion: refuse a `baseRef` that starts with `-` where task requests are validated, or resolve it first with `git rev-parse --verify --end-of-options <ref>^{commit}` and pass the resulting commit.
+
+Done: `GitWorkspace.createWorktree` refuses it.

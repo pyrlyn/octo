@@ -313,19 +313,21 @@ internal class CodexSession(
         )
     }
 
+    // Cached input is counted inside the input and reported again as cache reads.
+    private fun freshInput(tokens: JsonObject): Long? =
+        tokens.long("inputTokens")?.let { (it - (tokens.long("cachedInputTokens") ?: 0)).coerceAtLeast(0) }
+
     private suspend fun tokenUsage(p: JsonObject) {
         val tokens = p.obj("tokenUsage") ?: return
         val total = tokens.obj("total")
-        val cached = total?.long("cachedInputTokens")
         emit(
             AgentEvent.StatsUpdated(
                 SessionStats(
                     contextUsed = tokens.obj("last")?.long("totalTokens"),
                     contextWindow = tokens.long("modelContextWindow"),
-                    // Cached input is counted inside the input and reported again as cache reads.
-                    inputTokens = total?.long("inputTokens")?.let { (it - (cached ?: 0)).coerceAtLeast(0) },
+                    inputTokens = total?.let(::freshInput),
                     outputTokens = total?.long("outputTokens"),
-                    cacheReadTokens = cached,
+                    cacheReadTokens = total?.long("cachedInputTokens"),
                     cacheWriteTokens = total?.long("cacheWriteInputTokens"),
                     contextParts = tokens.obj("last")?.let(::contextParts),
                 ),
@@ -335,7 +337,7 @@ internal class CodexSession(
         lock.withLock {
             usage =
                 Usage(
-                    inputTokens = last.long("inputTokens"),
+                    inputTokens = freshInput(last),
                     outputTokens = last.long("outputTokens"),
                 )
         }

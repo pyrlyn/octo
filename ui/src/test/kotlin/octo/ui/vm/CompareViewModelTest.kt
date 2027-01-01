@@ -126,6 +126,54 @@ class CompareViewModelTest {
         }
 
     @Test
+    fun onePickThatFailedCanBeRetriedAlone() =
+        runTest {
+            core.failingModels += "gone"
+            val vm = ready()
+            vm.toggleCompared(demo)
+            vm.editComparedModels(demo, "small, gone")
+            vm.create()
+            settle()
+            assertTrue(vm.state.value.canCreate, "the other pick already runs")
+
+            vm.editComparedModels(demo, "large")
+            assertTrue(vm.state.value.canCreate, "a corrected model is still a retry")
+            vm.create()
+            settle()
+            assertEquals("create Fix the login bug · demo (large) Fix the login bug", creates().last())
+            assertEquals(2, creates().size)
+            assertEquals(
+                1,
+                core.state.value.tasks
+                    .map { it.task.group }
+                    .distinct()
+                    .size,
+                "the retry joins the comparison",
+            )
+        }
+
+    @Test
+    fun aComparisonThatNeverStartedOrMovedOnStillNeedsTwoPicks() =
+        runTest {
+            core.failingModels += listOf("gone", "late")
+            val vm = ready()
+            vm.toggleCompared(demo)
+            vm.editComparedModels(demo, "gone, late")
+            vm.create()
+            settle()
+            vm.editComparedModels(demo, "small")
+            assertFalse(vm.state.value.canCreate, "nothing runs to compare with")
+
+            vm.editComparedModels(demo, "small, gone")
+            vm.create()
+            settle()
+            assertTrue(vm.state.value.canCreate)
+            vm.useCompare(false)
+            vm.useCompare(true)
+            assertFalse(vm.state.value.canCreate, "a new comparison")
+        }
+
+    @Test
     fun aComparisonIsListedTogetherUnderItsTitle() =
         runTest {
             val group = TaskGroup("g", "Fix login")

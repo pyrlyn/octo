@@ -69,8 +69,12 @@ class LocalAttachmentStore(
         }
     }
 
-    // Paths come back from the saved state, which anyone can edit; only files Octo wrote are touched.
-    private fun owns(path: String) = ".." !in path && Path(path).parent?.parent?.toString() == root.toString()
+    // Compared as written: Path would drop a doubled or trailing separator, which Octo never writes.
+    private fun owns(path: String): Boolean {
+        val file = Path(path)
+        val dir = file.parent ?: return false
+        return dir.parent?.toString() == root.toString() && file.toString() == path && isSaved(dir.name, file.name)
+    }
 }
 
 /**
@@ -107,8 +111,11 @@ class RemoteAttachmentStore(
         sh("""rm -rf -- "$1"""", listOf("${root()}/${folder(task)}"))
     }
 
-    private suspend fun owns(path: String) =
-        ".." !in path && path.substringBeforeLast('/').substringBeforeLast('/') == root()
+    private suspend fun owns(path: String): Boolean {
+        val dir = path.substringBeforeLast('/')
+        return dir.substringBeforeLast('/') == root() &&
+            isSaved(dir.substringAfterLast('/'), path.substringAfterLast('/'))
+    }
 
     private suspend fun sh(
         script: String,
@@ -131,6 +138,15 @@ private val DOT_RUN = Regex("\\.{2,}")
 private const val NAME_LENGTH = 80
 private const val PREFIX_LENGTH = 8
 private const val HEX = 16
+
+// What [fileName] makes.
+private val SAVED_FILE = Regex("[0-9a-f]{8}-[A-Za-z0-9._-]+")
+
+// Paths come back from the saved state, which anyone can edit; only files Octo wrote are touched.
+private fun isSaved(
+    folder: String,
+    file: String,
+) = TASK_FOLDER.matches(folder) && SAVED_FILE.matches(file) && ".." !in file
 
 // Task ids are Octo's own, but the state file they are read from is not trusted.
 private fun folder(task: TaskId): String {
