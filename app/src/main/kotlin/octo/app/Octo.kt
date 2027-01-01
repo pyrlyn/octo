@@ -163,6 +163,7 @@ class Octo private constructor(
                     checkpoints = flags.isEnabled(CoreFlags.CHECKPOINTS),
                     compactIdle = flags.ifOn(CoreFlags.COMPACT_IDLE) { config.compactIdleMinTokens },
                     agentLimits = limits.limits,
+                    handoffFallbacks = flags.ifOn(CoreFlags.HANDOFF) { config.handoffFallbacks },
                 )
             messaging?.attach(orchestrator)
             val publisher = publishing(flags, orchestrator, launcher, scope)

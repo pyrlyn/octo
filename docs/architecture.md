@@ -439,6 +439,14 @@ agent and writes the state. `close()` belongs to `app`, so it is not on the inte
   (Claude's rejected `rate_limit_event`, Codex's `account/rateLimits/updated` with a reached
   limit). `TaskView.limit` holds it until the next turn starts. Resume is the user's: the UI
   sends "Continue", restarting the agent first if it stopped.
+- **Handing over on a limit.** With `handoff` on, `Runtime.request` keeps what the running turn
+  was asked. When a turn ends in an error, or the agent fails or exits, while `limit` is set,
+  `LimitFallbacks` picks the first of `Task.handoffFallbacks` (or `handoffFallbacks` in
+  `config.json`) that is installed on the task's machine, is another agent, has its terms accepted
+  and has no limit seen in this run that still holds. The request goes back to the head of the
+  queue and the task is handed over as by `switchAgent`, so it also goes out when the next agent
+  waits for a slot. No pick leaves the task limited. `setHandoffFallbacks` sets a task's own list;
+  nothing in the UI calls it yet.
 - **Checkpoints.** `Checkpoints` snapshots the worktree before a task's first prompt and at every
   `TurnEnded`, while the task still reads as working, so no new turn changes files under it. The
   snapshot goes through a separate index (`read-tree HEAD`, `add --all`, `commit-tree` with a

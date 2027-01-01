@@ -24,6 +24,9 @@ internal class Runtime(
     val supervisor = SupervisorJob(parent.coroutineContext[Job])
     val scope = CoroutineScope(parent.coroutineContext + supervisor)
     lateinit var job: Job
+
+    /** What the running turn was asked; null between turns and in a turn Octo started for itself. */
+    val request = MutableStateFlow<TurnRequest?>(null)
 }
 
 /** The root process of each agent on this computer; a remote task's is the ssh client, whose figures would mislead. */

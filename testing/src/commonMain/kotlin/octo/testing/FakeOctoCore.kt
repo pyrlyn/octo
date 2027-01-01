@@ -13,6 +13,7 @@ import octo.core.agent.MODEL_OPTION
 import octo.core.agent.PermissionMode
 import octo.core.agent.RequestResponse
 import octo.core.agent.VendorTerms
+import octo.core.compare.AgentPick
 import octo.core.git.TaskDiff
 import octo.core.orchestrator.AgentCatalog
 import octo.core.orchestrator.AgentInfo
@@ -156,6 +157,14 @@ class FakeOctoCore : OctoCore {
     ) {
         calls += listOfNotNull("switch", agent.value, model, "summary".takeIf { summary }).joinToString(" ")
         state.value[taskId]?.let { put(it.copy(task = it.task.copy(agent = agent))) }
+    }
+
+    override suspend fun setHandoffFallbacks(
+        taskId: TaskId,
+        fallbacks: List<AgentPick>?,
+    ) {
+        calls += "fallbacks ${taskId.value} ${fallbacks?.joinToString { it.label } ?: "default"}"
+        state.value[taskId]?.let { put(it.copy(task = it.task.copy(handoffFallbacks = fallbacks))) }
     }
 
     override suspend fun setPermissionMode(

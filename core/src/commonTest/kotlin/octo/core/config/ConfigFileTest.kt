@@ -2,7 +2,9 @@ package octo.core.config
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
+import octo.core.agent.AgentId
 import octo.core.agent.PermissionMode
+import octo.core.compare.AgentPick
 import octo.core.io.AtomicFile
 import octo.testing.tempDir
 import kotlin.test.Test
@@ -51,6 +53,17 @@ class ConfigFileTest {
 
             assertEquals(listOf(MachineConfig("build-box", "build.lan", port = 2222)), after.config.machines)
         }
+
+    @Test
+    fun handoffFallbacksKeepTheirOrderAndMayNameAModel() {
+        val text = """{"handoffFallbacks":[{"agent":"codex","model":"large"},{"agent":"cursor"}]}"""
+        val parsed = OctoConfig.parse(text)
+        assertNull(parsed.warning)
+        assertEquals(
+            listOf(AgentPick(AgentId("codex"), "large"), AgentPick(AgentId("cursor"))),
+            parsed.config.handoffFallbacks,
+        )
+    }
 
     @Test
     fun aBrokenFileIsReportedAndNeverOverwritten() =

@@ -1,9 +1,9 @@
 ---
-status: todo
+status: in progress
 priority: P2
 complexity: 3
-readiness: 0%
-agent:
+readiness: 80%
+agent: Claude Code / claude-opus-5-6
 ---
 
 # T62.4. Hand over on a usage limit
@@ -18,3 +18,9 @@ to the first pick that is installed on the task's machine, is not the current ag
 hit a limit in this run, and resends the interrupted request through the handoff. No pick left,
 or an empty list, keeps today's behaviour (wait and Resume). Tests for the pick order, the
 per-task override, an exhausted list, and the flag off.
+
+In place: `handoffFallbacks` in `config.json`, `Task.handoffFallbacks` with
+`OctoCore.setHandoffFallbacks`, and the handover in the core (`LimitFallbacks`,
+`LimitFallbackTest`). An agent whose vendor terms are not accepted yet is passed over, and one
+whose limit has lifted counts again. Left: the control for a task's own list in the task screen,
+which needs a design.

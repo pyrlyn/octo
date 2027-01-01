@@ -35,6 +35,7 @@ import octo.core.agent.Role
 import octo.core.agent.SessionSpec
 import octo.core.agent.SessionStats
 import octo.core.agent.StopReason
+import octo.core.compare.AgentPick
 import octo.core.git.TaskDiff
 import octo.core.git.Workspace
 import octo.core.handoff.Handoff
@@ -85,6 +86,7 @@ class Orchestrator private constructor(
     agentLimits: Map<String?, Int>,
     relay: String,
     compactIdle: Long?,
+    handoffFallbacks: List<AgentPick>?,
 ) : OctoCore {
     private val mutableState = MutableStateFlow(OctoState())
     private val transcripts = MutableStateFlow<Map<TaskId, List<TranscriptEntry>>>(emptyMap())
@@ -103,6 +105,7 @@ class Orchestrator private constructor(
     private val move = TaskMove(machines, relay)
     private val queues = PromptQueues(mutableState, MAX_QUEUED)
     private val compaction = compactIdle?.let { IdleCompaction(clock, it) }
+    private val fallbacks = handoffFallbacks?.let { LimitFallbacks(machines, terms, clock, it) }
 
     override val state: StateFlow<OctoState> = mutableState.asStateFlow()
 
@@ -183,6 +186,7 @@ class Orchestrator private constructor(
                 permissionMode = parent.permissionMode,
                 handoffFrom = if (native) parent.handoffFrom else parent.handoffFrom ?: adapter.displayName,
                 handoffSummary = parent.handoffSummary,
+                handoffFallbacks = parent.handoffFallbacks,
                 parentId = parent.id,
                 activeAtMs = nowMs(),
             )
@@ -262,7 +266,8 @@ class Orchestrator private constructor(
         if (task.checkpoints.isEmpty()) checkpoints.record(id, runtime.run)
         note(id, TranscriptEntry.Text(Role.User, text, attachments = files, atMs = nowMs()))
         compaction?.cancel(id)
-        startTurn(id, runtime) { runtime.session.prompt(sent, images) }
+        val request = TurnRequest(text, files, task.handoffSummary, task.revertNote)
+        startTurn(id, runtime, request) { runtime.session.prompt(sent, images) }
         updateView(id) { it.copy(task = it.task.copy(handoffFrom = null, handoffSummary = null, revertNote = null)) }
         if (from != null) note(id, TranscriptEntry.Notice("Handed the conversation over from $from"))
     }
@@ -272,8 +277,10 @@ class Orchestrator private constructor(
     private suspend fun startTurn(
         id: TaskId,
         runtime: Runtime,
+        request: TurnRequest? = null,
         send: suspend () -> Unit,
     ) {
+        runtime.request.value = request
         // Working before the agent says so: a sender in between queues instead of starting a
         // second turn the agent cannot take.
         apply(id, runtime.agent, AgentEvent.TurnStarted)
@@ -284,6 +291,7 @@ class Orchestrator private constructor(
         } catch (e: Exception) {
             // Back to idle without going through apply, which would send the next queued prompt
             // into the same failure.
+            runtime.request.value = null
             val reduced = runtime.agent.updateAndGet { it.reduce(AgentEvent.TurnEnded(StopReason.Cancelled)) }
             updateView(id) { it.copy(task = it.task.copy(lastStatus = reduced.status), status = reduced.status) }
             throw e
@@ -323,7 +331,10 @@ class Orchestrator private constructor(
                 } catch (e: Exception) {
                     false
                 }
-        if (steered) note(id, TranscriptEntry.Text(Role.User, text, attachments = files, atMs = nowMs()))
+        if (steered) {
+            runtime.request.update { it?.plus(text, files) }
+            note(id, TranscriptEntry.Text(Role.User, text, attachments = files, atMs = nowMs()))
+        }
         return steered
     }
 
@@ -340,7 +351,9 @@ class Orchestrator private constructor(
         taskId: TaskId,
         queuedId: Int,
     ) {
-        withTask(taskId) { queues.remove(taskId, queuedId)?.let { attached.drop(view(taskId).task, it.attachments) } }
+        withTask(taskId) {
+            queues.remove(taskId, queuedId)?.let { attached.dropUnsent(view(taskId).task, it.attachments) }
+        }
     }
 
     private fun deliverQueued(
@@ -411,8 +424,7 @@ class Orchestrator private constructor(
         val task = view(taskId).task
         val target = machines[task.machine].adapter(agent)
         terms.requireAcknowledged(target)
-        // Another agent's model name means nothing to this one, so the old choice never carries over.
-        val options = task.options - MODEL_OPTION + listOfNotNull(model?.let { MODEL_OPTION to it })
+        val options = task.optionsOn(model)
         val runtime = running(taskId)
         val inPlace =
             agent == task.agent && model != null && runtime != null &&
@@ -429,6 +441,78 @@ class Orchestrator private constructor(
             it.copy(agent = agent, options = options, handoffSummary = written ?: it.handoffSummary)
         }
         startAgent(taskId, resume = false)
+    }
+
+    // Another agent's model name means nothing to the next one, so the old choice never carries over.
+    private fun Task.optionsOn(model: String?) =
+        options - MODEL_OPTION + listOfNotNull(model?.let { MODEL_OPTION to it })
+
+    override suspend fun setHandoffFallbacks(
+        taskId: TaskId,
+        fallbacks: List<AgentPick>?,
+    ) {
+        withTask(taskId) { updateView(taskId) { it.copy(task = it.task.copy(handoffFallbacks = fallbacks)) } }
+    }
+
+    /** When [event] ends a turn on a usage limit, lets the next agent in line take the task over. */
+    private fun passOnWhenLimited(
+        id: TaskId,
+        runtime: Runtime,
+        event: AgentEvent,
+    ) {
+        if (event is AgentEvent.RateLimited) fallbacks?.limitHit(view(id).task, event.resetsAtMs)
+        if (!event.cutsTurnShort && event !is AgentEvent.TurnEnded) return
+        val request = runtime.request.getAndUpdate { null }
+        val cutShort = request?.takeIf { event.cutsTurnShort && view(id).limit != null }
+        // Not in the runtime's own scope, which ends with the agent that is about to be stopped.
+        if (fallbacks != null && cutShort != null) scope.launch { leaveLimited(id, runtime, cutShort) }
+    }
+
+    // Whatever goes wrong, the task stays as the limit left it and Resume still works.
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun leaveLimited(
+        id: TaskId,
+        runtime: Runtime,
+        request: TurnRequest,
+    ) {
+        // A switch the user asked for goes first; it stops this agent anyway.
+        if (id in handoffs.getAndUpdate { it + id }) return
+        try {
+            withTask(id) { passOn(id, runtime, request) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            note(id, TranscriptEntry.Notice("Could not hand over to another agent: ${e.message}", error = true))
+        } finally {
+            handoffs.update { it - id }
+        }
+    }
+
+    /** Hands the task and [request] to the next agent in line, if there is one. */
+    private suspend fun passOn(
+        id: TaskId,
+        runtime: Runtime,
+        request: TurnRequest,
+    ) {
+        // The user may have stopped, switched or prompted the agent while this waited for the lock.
+        val view = mutableState.value[id]?.takeIf { runtimes.value[id] === runtime && it.limit != null }
+        val pick = view?.let { fallbacks?.next(it.task) } ?: return
+        val registry = machines[view.task.machine].registry
+        val from = registry[view.task.agent]?.displayName ?: view.task.agent.value
+        val to = registry[pick.agent]?.displayName ?: pick.agent.value
+        stopLocked(id, keepSlot = true)
+        // From the queue it goes out once the next agent is ready, also when that waits for a slot.
+        queues.addFirst(id, request.text, request.files)
+        handOver(id, "$from hit its usage limit, switched to $to${pick.model?.let { " ($it)" }.orEmpty()}") {
+            it.copy(
+                agent = pick.agent,
+                options = it.optionsOn(pick.model),
+                handoffSummary = request.handoffSummary,
+                revertNote = it.revertNote ?: request.revertNote,
+            )
+        }
+        updateView(id) { it.copy(limit = null) }
+        startAgent(id, resume = false)
     }
 
     override fun moveTargets(taskId: TaskId): List<String?> = move.targets(view(taskId).task)
@@ -751,6 +835,7 @@ class Orchestrator private constructor(
                 if (it is AgentEvent.TurnEnded) checkpoints.record(id, runtime.run)
                 if (it is AgentEvent.StatsUpdated) it.stats.promptCacheTtlMs?.let { ttl -> compaction?.cached(id, ttl) }
                 if (apply(id, runtime.agent, it)) deliverQueued(id, runtime)
+                passOnWhenLimited(id, runtime, it)
             }
         } catch (e: CancellationException) {
             throw e
@@ -905,6 +990,11 @@ class Orchestrator private constructor(
              * conversation is compacted before its prompt cache expires; null when the flag is off.
              */
             compactIdle: Long? = null,
+            /**
+             * With the `handoff` flag on, the agents that take over from one that hit a usage limit,
+             * for tasks without a list of their own; null when the flag is off.
+             */
+            handoffFallbacks: List<AgentPick>? = null,
         ): Orchestrator =
             Orchestrator(
                 Machines(LocalMachine(registry, workspace, worktrees), machines),
@@ -921,6 +1011,7 @@ class Orchestrator private constructor(
                 agentLimits,
                 relay.toString(),
                 compactIdle,
+                handoffFallbacks,
             ).also {
                 it.begin()
             }
