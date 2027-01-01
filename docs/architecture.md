@@ -426,7 +426,8 @@ agent and writes the state. `close()` belongs to `app`, so it is not on the inte
   prompt.
 - **Comparisons.** `OctoCore.compare` (an extension over `createTask`) starts one task per
   `AgentPick` (an agent and an optional model) with the same prompt, all sharing one
-  `Task.group`. A pick that fails is reported in `Comparison.failures` and the others still run.
+  `Task.group`. A pick that fails is reported in `Comparison.failures` and the others still run;
+  `Comparison.groupId` lets a retry join them, for one pick too.
   The sidebar gathers a group's tasks, forks included, under the group's title.
 - **Places.** `Task.place` (`TaskPlace`: Active, Pinned, `Snoozed(untilMs)`, Settled) is
   persisted with the task and changed through `setPlace`. A snooze without a time ends when the

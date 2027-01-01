@@ -92,6 +92,19 @@ class GitWorkspaceTest {
         }
 
     @Test
+    fun aBaseThatLooksLikeAnOptionIsRefused() =
+        runBlocking {
+            val repo = repo()
+            val worktree = File(root, "worktrees/repo/task-1")
+            val e =
+                assertFailsWith<IllegalArgumentException> {
+                    workspace.createWorktree(repo.path, worktree.path, "octo/task-1", "--detach")
+                }
+            assertEquals("'--detach' is not a branch or commit to start from", e.message)
+            assertFalse(worktree.exists())
+        }
+
+    @Test
     fun aForkStartsFromTheWorktreeAsItIsAndLeavesItAlone() =
         runBlocking {
             val repo = repo()

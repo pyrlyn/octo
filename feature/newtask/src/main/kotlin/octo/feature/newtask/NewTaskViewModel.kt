@@ -75,6 +75,8 @@ data class NewTaskUiState(
     val compare: Boolean = false,
     /** Agents chosen for the comparison, each with its models as typed: comma-separated, empty for the default. */
     val compared: Map<AgentId, String> = emptyMap(),
+    /** The comparison that already runs without the picks that failed; what is chosen now joins it. */
+    val retryOf: String? = null,
 ) {
     val selectedAgent: AgentInfo? get() = agents.firstOrNull { it.id == agent }
 
@@ -111,6 +113,8 @@ data class NewTaskUiState(
                     .map { AgentPick(agent.id, it) }
             }
 
+    private val minPicks get() = if (retryOf == null) MIN_PICKS else 1
+
     /** The title, or the prompt's first line when the title is left empty. */
     val effectiveTitle: String get() =
         title.trim().ifEmpty {
@@ -131,7 +135,7 @@ data class NewTaskUiState(
                     }
 
                     compare -> {
-                        effectiveTitle.isNotEmpty() && prompt.isNotBlank() && picks.size >= MIN_PICKS &&
+                        effectiveTitle.isNotEmpty() && prompt.isNotBlank() && picks.size >= minPicks &&
                             agents.filter { it.id in compared }.all { it.probe.installed }
                     }
 
@@ -144,7 +148,7 @@ data class NewTaskUiState(
         const val DEFAULT_BASE_REF = "main"
         const val TITLE_LENGTH = 60
 
-        /** A comparison needs something to compare against. */
+        /** A comparison needs something to compare against; a retry has the tasks that already run. */
         const val MIN_PICKS = 2
 
         /** How long typing in the repository field must pause before git is asked for its branches. */
@@ -189,7 +193,7 @@ class NewTaskViewModel(
     fun useTeam(on: Boolean) = mutable.update { it.copy(team = on && it.presetsEnabled, compare = false, error = null) }
 
     fun useCompare(on: Boolean) =
-        mutable.update { it.copy(compare = on && it.compareEnabled, team = false, error = null) }
+        mutable.update { it.copy(compare = on && it.compareEnabled, team = false, retryOf = null, error = null) }
 
     fun toggleCompared(id: AgentId) =
         mutable.update { it.copy(compared = if (id in it.compared) it.compared - id else it.compared + (id to "")) }
@@ -211,6 +215,7 @@ class NewTaskViewModel(
                 agents = emptyList(),
                 agent = null,
                 compared = emptyMap(),
+                retryOf = null,
                 loadingAgents = true,
                 error = null,
             )
@@ -238,7 +243,7 @@ class NewTaskViewModel(
     }
 
     fun editRepo(value: String) {
-        mutable.update { it.copy(repo = value) }
+        mutable.update { it.copy(repo = value, retryOf = null) }
         loadBranches()
     }
 
@@ -335,7 +340,8 @@ class NewTaskViewModel(
                     machine = s.machine,
                     attachments = s.attachments,
                 )
-            val result = core.compare(request, picks)
+            val result =
+                s.retryOf?.let { core.compare(request, picks, groupId = it) } ?: core.compare(request, picks)
             val failed = result.failures.joinToString("; ") { (pick, why) -> "${pick.label}: $why" }
             mutable.update {
                 if (failed.isEmpty()) {
@@ -350,6 +356,8 @@ class NewTaskViewModel(
                     it.copy(
                         creating = false,
                         compared = retry,
+                        // With nothing running yet, the whole comparison starts again.
+                        retryOf = result.groupId.takeIf { s.retryOf != null || result.tasks.isNotEmpty() },
                         error = "Started ${result.tasks.size} of ${picks.size}. Not started: $failed",
                     )
                 }

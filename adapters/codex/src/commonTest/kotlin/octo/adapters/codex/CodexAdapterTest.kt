@@ -108,7 +108,7 @@ class CodexAdapterTest {
             )
             val end = events.filterIsInstance<AgentEvent.TurnEnded>().single()
             assertEquals(StopReason.EndTurn, end.stopReason)
-            assertEquals(120L, end.usage?.inputTokens)
+            assertEquals(80L, end.usage?.inputTokens, "120 input tokens, 40 of them read from the cache")
             assertEquals(30L, end.usage?.outputTokens)
             assertEquals(AgentEvent.Exited(0), events.last())
 
@@ -122,7 +122,7 @@ class CodexAdapterTest {
                         inputTokens = 100,
                         outputTokens = 90,
                         cacheReadTokens = 400,
-                        contextParts = ContextParts(input = 120, output = 30),
+                        contextParts = ContextParts(cacheRead = 40, input = 80, output = 30),
                     ),
                 ),
                 events.filterIsInstance<AgentEvent.StatsUpdated>().map { it.stats },

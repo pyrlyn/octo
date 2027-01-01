@@ -69,6 +69,26 @@ class RemoteAttachmentStoreTest {
             assertTrue(exists(outside), "a path outside the attachment folders is never touched")
             assertFailsWith<IllegalArgumentException> { store.read(outside) }
 
+            val name = kept.substringAfterLast('/')
+            val inRoot = "$root/$name"
+            SystemFileSystem.sink(Path(inRoot)).close()
+            SystemFileSystem.sink(Path("$root/t1/notes.txt")).close()
+            val foreign =
+                listOf(
+                    inRoot,
+                    "$root/./$name",
+                    "$root//$name",
+                    "$root/t1/",
+                    "$root/t1/notes.txt",
+                    "$root/t 1/$name",
+                    "$kept/",
+                )
+            for (other in listOf(store, LocalAttachmentStore(Path(root)))) {
+                other.delete(foreign)
+                for (path in foreign) assertFailsWith<IllegalArgumentException>(path) { other.read(path) }
+            }
+            for (path in listOf(inRoot, "$root/t1/notes.txt", kept)) assertTrue(exists(path), path)
+
             store.deleteAll(task)
             assertFalse(exists("$root/t1"))
         }

@@ -146,6 +146,8 @@ class GitWorkspace(
         baseRef: String,
         takeOver: Boolean,
     ) {
+        // git reads a leading dash as an option; no branch or commit can start with one.
+        require(!baseRef.startsWith('-')) { "'$baseRef' is not a branch or commit to start from" }
         Path(path).parent?.let { dirs.create(it.toString()) }
         git.run(repo, listOf("worktree", "add", if (takeOver) "-B" else "-b", branch, path, baseRef))
     }
